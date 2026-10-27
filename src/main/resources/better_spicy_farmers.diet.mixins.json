@@ -1,0 +1,10 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.bettercontent.betterspicyfarmers.integration.diet.mixin",
+  "plugin": "com.bettercontent.betterspicyfarmers.integration.diet.DietMixinPlugin",
+  "compatibilityLevel": "JAVA_17",
+  "refmap": "better_spicy_farmers.refmap.json",
+  "mixins": ["DietApiMixin", "DietTrackerMixin", "DietFinishMixin"],
+  "injectors": {"defaultRequire": 1}
+}

@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "end": "better_spicy_farmers:block/cinnamon_log_top",
+    "side": "better_spicy_farmers:block/cinnamon_log"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "common_leaves": "better_spicy_farmers:cinnamon",
+  "common_species": "better_spicy_farmers:cinnamon",
+  "primitive_log": "better_spicy_farmers:cinnamon_log",
+  "generate_stripped_branch": false,
+  "max_branch_radius": 8
+}

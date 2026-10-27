@@ -1,0 +1,23 @@
+{
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "create"
+    }
+  ],
+  "type": "create:filling",
+  "ingredients": [
+    {
+      "item": "minecraft:glass_bottle"
+    },
+    {
+      "fluid": "better_spicy_farmers:garlic_sauce",
+      "amount": 250
+    }
+  ],
+  "results": [
+    {
+      "item": "better_spicy_farmers:garlic_sauce_bottle"
+    }
+  ]
+}

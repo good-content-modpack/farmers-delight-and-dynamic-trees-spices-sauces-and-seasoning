@@ -1,0 +1,35 @@
+{
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "create"
+    }
+  ],
+  "type": "create:mixing",
+  "ingredients": [
+    {
+      "item": "better_spicy_farmers:chilli"
+    },
+    {
+      "item": "better_spicy_farmers:chilli"
+    },
+    {
+      "item": "better_spicy_farmers:sichuan_pepper_husks"
+    },
+    {
+      "item": "better_spicy_farmers:sichuan_pepper_husks"
+    },
+    {
+      "fluid": "minecraft:water",
+      "amount": 1000
+    }
+  ],
+  "results": [
+    {
+      "fluid": "better_spicy_farmers:sichuan_chilli_sauce",
+      "amount": 1000
+    }
+  ],
+  "heatRequirement": "heated",
+  "processingTime": 1200
+}

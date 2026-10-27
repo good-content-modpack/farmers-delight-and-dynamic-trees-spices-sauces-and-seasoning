@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "roots": {
+    "chilli": 1.0,
+    "green_chilli": 0.5,
+    "black_pepper": 0.5,
+    "wasabi": 0.8,
+    "horseradish": 0.6,
+    "mustard_seeds": 0.5,
+    "ginger": 0.25,
+    "garlic": 0.1,
+    "onion": 0.05,
+    "sichuan_pepper_husks": 0.6,
+    "cinnamon_bark": 0.1,
+    "cloves": 0.2
+  }
+}

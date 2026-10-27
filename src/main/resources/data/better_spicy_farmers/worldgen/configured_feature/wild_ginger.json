@@ -1,0 +1,15 @@
+{
+  "type": "better_spicy_farmers:wild_spice",
+  "config": {
+    "to_place": {
+      "type": "minecraft:simple_state_provider",
+      "state": {
+        "Name": "better_spicy_farmers:ginger_plant",
+        "Properties": {
+          "age": "3",
+          "leaf_taken": "false"
+        }
+      }
+    }
+  }
+}

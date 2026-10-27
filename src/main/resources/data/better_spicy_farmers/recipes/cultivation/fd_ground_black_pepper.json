@@ -1,0 +1,17 @@
+{
+  "type": "farmersdelight:cutting",
+  "ingredients": [
+    {
+      "item": "better_spicy_farmers:black_pepper"
+    }
+  ],
+  "tool": {
+    "tag": "forge:tools/knives"
+  },
+  "result": [
+    {
+      "item": "better_spicy_farmers:ground_black_pepper",
+      "count": 2
+    }
+  ]
+}

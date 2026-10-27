@@ -1,0 +1,23 @@
+{
+  "block.better_spicy_farmers.cinnamon_log": "Cinnamon Log",
+  "block.better_spicy_farmers.cinnamon_branch": "Cinnamon Branch",
+  "block.better_spicy_farmers.cinnamon_leaves": "Cinnamon Leaves",
+  "block.better_spicy_farmers.cinnamon_primitive_leaves": "Cinnamon Leaves",
+  "block.better_spicy_farmers.cinnamon_sapling": "Cinnamon Sapling",
+  "block.better_spicy_farmers.clove_log": "Clove Log",
+  "block.better_spicy_farmers.clove_branch": "Clove Branch",
+  "block.better_spicy_farmers.clove_leaves": "Clove Leaves",
+  "block.better_spicy_farmers.clove_primitive_leaves": "Clove Leaves",
+  "block.better_spicy_farmers.clove_sapling": "Clove Sapling",
+  "block.better_spicy_farmers.cinnamon_shoot": "Cinnamon Coppice Shoot",
+  "block.better_spicy_farmers.clove_fruit": "Clove Buds / Flowers / Fruit",
+  "item.better_spicy_farmers.cinnamon_seed": "Cinnamon Seed",
+  "item.better_spicy_farmers.clove_seed": "Clove Propagation Fruit",
+  "species.better_spicy_farmers.cinnamon": "Cinnamon",
+  "species.better_spicy_farmers.clove": "Clove",
+  "tooltip.better_spicy_farmers.tree.requirements": "Warm wet soil; light 8+; Spring–Autumn (seasonal greenhouse exceptions apply)",
+  "tooltip.better_spicy_farmers.tree.cinnamon": "Living cinnamon stools grow basal shoots. Cut mature shoots with shears for bark; leave the stool to regrow.",
+  "tooltip.better_spicy_farmers.tree.clove": "Pick unopened buds for spice, or let them flower and ripen for propagation fruit. Sneak with empty hand to inspect.",
+  "info.better_spicy_farmers.cinnamon_shoot": "Cinnamon shoot: %s/%s — mature shoots yield 2 bark with shears; warm/wet, light 8+, Spring–Autumn",
+  "info.better_spicy_farmers.clove_fruit": "Clove: %s/%s — 0 forming, 1 spice buds, 2 open flowers, 3 propagation fruit"
+}

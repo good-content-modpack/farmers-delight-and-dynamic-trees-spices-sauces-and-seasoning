@@ -1,0 +1,8 @@
+{
+  "type": "forge:add_features",
+  "biomes": "#better_spicy_farmers:wild_sichuan_pepper",
+  "features": [
+    "better_spicy_farmers:wild_sichuan_pepper"
+  ],
+  "step": "vegetal_decoration"
+}

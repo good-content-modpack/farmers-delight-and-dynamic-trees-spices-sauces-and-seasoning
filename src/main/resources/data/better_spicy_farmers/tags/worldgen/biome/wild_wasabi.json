@@ -1,0 +1,10 @@
+{
+  "replace": false,
+  "values": [
+    "#minecraft:is_river",
+    {
+      "id": "#better_spicy_farmers:additional_wild_wasabi",
+      "required": false
+    }
+  ]
+}

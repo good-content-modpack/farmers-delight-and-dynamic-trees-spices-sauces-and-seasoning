@@ -1,0 +1,11 @@
+{
+  "replace": false,
+  "values": [
+    "#minecraft:is_savanna",
+    "#minecraft:is_badlands",
+    {
+      "id": "#better_spicy_farmers:additional_wild_chilli",
+      "required": false
+    }
+  ]
+}

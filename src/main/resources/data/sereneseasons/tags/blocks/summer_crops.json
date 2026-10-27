@@ -1,0 +1,15 @@
+{
+  "replace": false,
+  "values": [
+    "better_spicy_farmers:chilli_plant",
+    "better_spicy_farmers:black_pepper_plant",
+    "better_spicy_farmers:horseradish_plant",
+    "better_spicy_farmers:ginger_plant",
+    "better_spicy_farmers:onion_plant",
+    "better_spicy_farmers:sichuan_pepper_plant",
+    {
+      "id": "#better_spicy_farmers:tree_summer_crops",
+      "required": false
+    }
+  ]
+}

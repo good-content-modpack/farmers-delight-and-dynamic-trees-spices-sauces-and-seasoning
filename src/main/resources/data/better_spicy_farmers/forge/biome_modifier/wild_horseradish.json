@@ -1,0 +1,8 @@
+{
+  "type": "forge:add_features",
+  "biomes": "#better_spicy_farmers:wild_horseradish",
+  "features": [
+    "better_spicy_farmers:wild_horseradish"
+  ],
+  "step": "vegetal_decoration"
+}

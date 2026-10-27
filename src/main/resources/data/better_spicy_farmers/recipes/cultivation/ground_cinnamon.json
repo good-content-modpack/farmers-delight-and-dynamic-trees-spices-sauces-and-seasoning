@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {
+      "item": "better_spicy_farmers:cinnamon_bark"
+    },
+    {
+      "item": "better_spicy_farmers:spice_mortar"
+    }
+  ],
+  "result": {
+    "item": "better_spicy_farmers:ground_cinnamon",
+    "count": 2
+  }
+}

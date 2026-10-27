@@ -1,0 +1,8 @@
+{
+  "type": "forge:add_features",
+  "biomes": "#better_spicy_farmers:wild_wasabi",
+  "features": [
+    "better_spicy_farmers:wild_wasabi"
+  ],
+  "step": "vegetal_decoration"
+}

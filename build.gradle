@@ -1,0 +1,163 @@
+plugins {
+    id 'java'
+    id 'net.minecraftforge.gradle' version '6.0.54'
+    id 'org.spongepowered.mixin' version '0.7.38'
+}
+
+group = 'com.bettercontent'
+version = '0.1.0'
+base { archivesName = 'better-spicy-farmers' }
+java { toolchain.languageVersion = JavaLanguageVersion.of(17) }
+
+sourceSets {
+    test { java.srcDir 'src/standaloneTest/java' }
+    nativeFixture {
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+    }
+}
+
+def attemptId = providers.gradleProperty('nativeAttemptId').orElse(UUID.randomUUID().toString()).get()
+if (UUID.fromString(attemptId).toString() != attemptId) throw new GradleException('Noncanonical attempt UUID')
+def nativeRun = layout.buildDirectory.dir("native/${attemptId}")
+
+minecraft {
+    mappings channel: 'official', version: '1.20.1'
+    copyIdeResources = true
+    runs {
+        configureEach {
+            property 'forge.logging.console.level', 'info'
+            property 'mixin.env.remapRefMap', 'true'
+            property 'mixin.env.refMapRemappingFile', "${projectDir}/build/createSrgToMcp/output.srg"
+            mods { better_spicy_farmers { source sourceSets.main } }
+        }
+        client { workingDirectory project.file('run/client') }
+        server { workingDirectory project.file('run/server'); args '--nogui' }
+        gameTestServer {
+            workingDirectory nativeRun.get().asFile
+            jvmArgs '-Xmx2G', '-XX:ActiveProcessorCount=2', '-Djava.io.tmpdir=/home/dev/.tmp'
+            property 'forge.enabledGameTestNamespaces', 'better_spicy_farmers'
+            property 'forge.enableGameTest', 'true'
+            property 'forge.gameTestServer', 'true'
+            mods { better_spicy_farmers { source sourceSets.nativeFixture } }
+            args '--nogui'
+        }
+    }
+}
+
+repositories {
+    maven { url = 'https://maven.minecraftforge.net' }
+    maven { url = 'https://cursemaven.com'; content { includeGroup 'curse.maven' } }
+    maven { url = 'https://maven.createmod.net' }
+    maven { url = 'https://maven.ithundxr.dev/mirror' }
+    maven { url = 'https://maven.tterrag.com' }
+    mavenCentral()
+}
+
+dependencies {
+    minecraft 'net.minecraftforge:forge:1.20.1-47.4.22'
+    // Exact accepted-pack CurseForge artifacts, not nominally-equal substitute bytes.
+    implementation fg.deobf('curse.maven:farmers-delight-398521:8007609')
+    implementation fg.deobf('curse.maven:dynamic-trees-252818:7502488')
+    compileOnly fg.deobf('curse.maven:serene-seasons-291874:6398227')
+    runtimeOnly fg.deobf('curse.maven:serene-seasons-291874:6398227')
+    runtimeOnly fg.deobf('curse.maven:glitchcore-955399:5787839')
+    compileOnly fg.deobf('curse.maven:diet-443570:4813904')
+    runtimeOnly fg.deobf('curse.maven:diet-443570:4813904')
+    compileOnly fg.deobf('curse.maven:create-328085:7178761')
+    runtimeOnly fg.deobf('curse.maven:create-328085:7178761')
+    compileOnly fg.deobf('net.createmod.ponder:Ponder-Forge-1.20.1:1.0.92')
+    runtimeOnly fg.deobf('net.createmod.ponder:Ponder-Forge-1.20.1:1.0.92')
+    // Actual pack Patchouli avoids DT's malformed optional-recipe fallback in native fixtures.
+    nativeFixtureRuntimeOnly fg.deobf('curse.maven:patchouli-306770:7731017')
+    compileOnly fg.deobf('dev.engine-room.flywheel:flywheel-forge-1.20.1:1.0.5')
+    compileOnly fg.deobf('com.tterrag.registrate:Registrate:MC1.20-1.3.3')
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testImplementation 'org.junit.jupiter:junit-jupiter-params:5.10.2'
+}
+
+mixin {
+    add sourceSets.main, 'better_spicy_farmers.refmap.json'
+    config 'better_spicy_farmers.runtime.mixins.json'
+    config 'better_spicy_farmers.diet.mixins.json'
+    config 'better_spicy_farmers.seasoning.mixins.json'
+}
+
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.release = 17 }
+tasks.named('compileJava', JavaCompile) {
+    outputs.file(layout.buildDirectory.file('tmp/compileJava/compileJava-refmap.json'))
+}
+tasks.withType(Test).configureEach { useJUnitPlatform(); maxParallelForks = 1 }
+
+// Each module owns a language fragment; produce one deterministic translation table.
+tasks.register('mergeLanguage') {
+    def fragments = fileTree('src/main/resources/better_spicy_farmers/lang-parts') { include '*.json' }
+    def output = layout.buildDirectory.file('generated/lang/assets/better_spicy_farmers/lang/en_us.json')
+    inputs.files(fragments)
+    outputs.file(output)
+    doLast {
+        def table = new TreeMap<String, String>()
+        fragments.files.sort { it.name }.each { input ->
+            def parsed = new groovy.json.JsonSlurper().parse(input)
+            if (!(parsed instanceof Map)) throw new GradleException("Invalid language fragment ${input}")
+            parsed.each { k, v ->
+                if (!(v instanceof String)) throw new GradleException("Invalid translation ${k}")
+                if (table.containsKey(k)) throw new GradleException("Duplicate translation ${k}")
+                table.put(k as String, v as String)
+            }
+        }
+        output.get().asFile.parentFile.mkdirs()
+        output.get().asFile.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(table)) + '\n'
+    }
+}
+sourceSets.main.resources.srcDir layout.buildDirectory.dir('generated/lang')
+processResources {
+    dependsOn tasks.named('mergeLanguage')
+    exclude 'better_spicy_farmers/lang-parts/**'
+    inputs.property 'version', project.version
+    filesMatching('META-INF/mods.toml') { expand 'version': project.version }
+}
+
+tasks.register('prepareNativeFixture') {
+    dependsOn tasks.named('nativeFixtureClasses')
+    doLast {
+        def directory = nativeRun.get().asFile
+        if (directory.exists()) throw new GradleException("Native attempt already exists: ${directory}")
+        directory.mkdirs()
+        // EULA acceptance is supplied explicitly for new owned disposable fixtures only.
+        if (!providers.gradleProperty('acceptFixtureEula').map { it == 'true' }.getOrElse(false))
+            throw new GradleException('Use -PacceptFixtureEula=true only with user acceptance')
+        new File(directory, 'eula.txt').text = 'eula=true\n'
+        new File(directory, 'server.properties').text = 'online-mode=false\nserver-ip=127.0.0.1\nserver-port=0\nmax-tick-time=60000\n'
+        copy { from 'src/nativeFixture/resources/gameteststructures'; into new File(directory, 'gameteststructures') }
+    }
+}
+tasks.matching { it.name.startsWith('prepareRunGameTestServer') }.configureEach {
+    dependsOn tasks.named('prepareNativeFixture')
+}
+
+tasks.register('verifyFast') {
+    group = 'verification'
+    description = 'Run local behavioral JVM tests; not a pack runtime tier.'
+    dependsOn tasks.named('test')
+}
+tasks.register('stageRuntimeJar', Copy) {
+    group = 'build'
+    description = 'Stage this reobfuscated mod in its own build/libs, never the pack.'
+    dependsOn 'reobfJar'
+    from layout.buildDirectory.file('reobfJar/output.jar')
+    into layout.buildDirectory.dir('libs')
+    rename { "${project.base.archivesName.get()}-${project.version}.jar" }
+}
+tasks.register('verifyFull') {
+    group = 'verification'
+    description = 'Source and native qualification; explicit fresh fixture EULA required.'
+    dependsOn 'verifyFast', 'stageRuntimeJar', 'runGameTestServer'
+}
+jar {
+    // MixinGradle's addMixinsToJar already packages the generated refmap exactly once.
+    manifest { attributes('MixinConfigs': 'better_spicy_farmers.runtime.mixins.json,better_spicy_farmers.diet.mixins.json,better_spicy_farmers.seasoning.mixins.json',
+            'Implementation-Title': 'Better Spicy Farmers', 'Implementation-Version': project.version) }
+    finalizedBy 'reobfJar'
+}

@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "#forge:crops/garlic",
+    "#forge:crops/ginger",
+    "#forge:crops/onion"
+  ]
+}

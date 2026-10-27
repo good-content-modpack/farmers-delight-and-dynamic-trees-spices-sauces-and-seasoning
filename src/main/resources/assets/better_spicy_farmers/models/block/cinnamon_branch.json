@@ -1,0 +1,7 @@
+{
+  "loader": "dynamictrees:branch",
+  "textures": {
+    "bark": "better_spicy_farmers:block/cinnamon_log",
+    "rings": "better_spicy_farmers:block/cinnamon_log_top"
+  }
+}

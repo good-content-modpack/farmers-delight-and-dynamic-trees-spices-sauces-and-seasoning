@@ -1,0 +1,21 @@
+{
+  "type": "create:cutting",
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "create"
+    }
+  ],
+  "ingredients": [
+    {
+      "item": "better_spicy_farmers:garlic"
+    }
+  ],
+  "results": [
+    {
+      "item": "better_spicy_farmers:chopped_garlic",
+      "count": 2
+    }
+  ],
+  "processingTime": 100
+}
