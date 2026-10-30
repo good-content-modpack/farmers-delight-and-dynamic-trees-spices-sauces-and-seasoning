@@ -19,6 +19,7 @@ public final class SpiceRuntime {
     public static final ResourceKey<DamageType> CONSUMPTION = ResourceKey.create(Registries.DAMAGE_TYPE,
             new ResourceLocation("better_spicy_farmers", "spice_consumption"));
     private static boolean registered;
+    private static boolean completionOwnersFrozen;
     private static final ThreadLocal<Player> PAYING = new ThreadLocal<>();
     private static final java.util.Map<ResourceLocation, java.util.function.Predicate<ItemStack>> EXTERNAL_COMPLETIONS =
             new java.util.LinkedHashMap<>();
@@ -34,12 +35,14 @@ public final class SpiceRuntime {
 
     public static synchronized void registerExternalCompletionOwner(ResourceLocation owner,
             java.util.function.Predicate<ItemStack> manages) {
+        if (completionOwnersFrozen) throw new IllegalStateException("Serving completion registration has closed");
         if (EXTERNAL_COMPLETIONS.putIfAbsent(java.util.Objects.requireNonNull(owner),
                 java.util.Objects.requireNonNull(manages)) != null)
             throw new IllegalArgumentException("Duplicate serving completion owner: " + owner);
     }
 
     private static void finished(LivingEntityUseItemEvent.Finish event) {
+        completionOwnersFrozen = true;
         if (event.getEntity() instanceof Player player) {
             // Some native drink items finish their animation but reject payment (e.g. already full).
             // A byte-for-byte unchanged result is not a committed item serving; explicit reusable/placed
