@@ -54,6 +54,18 @@ final class SpiceResourcesTest {
             assertTrue(conditions.toString().contains("create"), id);
         }
     }
+    @Test void cinnamonVoluntaryDropsDoNotRequireSpeciesInLootContext() {
+        // DT 1.4.10 voluntary contexts contain state, fertility and season factor, not SPECIES.
+        // dynamictrees:seed_item dereferences that absent parameter and crashes world ticking.
+        var table = json("data/better_spicy_farmers/loot_tables/trees/voluntary/cinnamon.json");
+        var entry = table.getAsJsonArray("pools").get(0).getAsJsonObject()
+                .getAsJsonArray("entries").get(0).getAsJsonObject();
+        assertEquals("minecraft:item", entry.get("type").getAsString());
+        assertEquals(own("cinnamon_seed"), entry.get("name").getAsString());
+        var condition = entry.getAsJsonArray("conditions").get(0).getAsJsonObject();
+        assertEquals("dynamictrees:voluntary_seed_drop_chance", condition.get("condition").getAsString());
+        assertEquals(1.0, condition.get("rarity").getAsDouble());
+    }
     @Test void actualDataDeclaresDietAppendAndFullSeasonalRootCoverage() {
         var spice = json("data/diet/diet/groups/spice.json");
         assertEquals(0, spice.get("default_value").getAsDouble(), "Spice must not inherit Earth");

@@ -5,10 +5,12 @@
       "rolls": 1,
       "entries": [
         {
-          "type": "dynamictrees:seed_item",
+          "type": "minecraft:item",
+          "name": "better_spicy_farmers:cinnamon_seed",
           "conditions": [
             {
-              "condition": "dynamictrees:seasonal_seed_drop_chance"
+              "condition": "dynamictrees:voluntary_seed_drop_chance",
+              "rarity": 1.0
             }
           ]
         }
