@@ -1,0 +1,11 @@
+{
+  "emi.category.better_spicy_farmers.seasoning": "Saucing — Crafting Grid",
+  "emi.category.better_spicy_farmers.spout_seasoning": "Saucing — Create Spout",
+  "better_spicy_farmers.emi.dose": "Adds 50 mB to one food",
+  "better_spicy_farmers.emi.capacity": "Maximum: 250 mB per food",
+  "better_spicy_farmers.emi.example": "First-dose example; mixes allowed",
+  "better_spicy_farmers.emi.grid": "Use the 2×2 or 3×3 grid",
+  "better_spicy_farmers.emi.spout": "Place food under a Create spout",
+  "better_spicy_farmers.emi.fluid_dose": "Consumes exactly 50 mB. Existing seasoning and food data are preserved; a full food cannot accept another dose.",
+  "better_spicy_farmers.emi.bottle_dose": "Consumes 50 mB, not the whole bottle. Hover the remainder to inspect the retained sauce. The last dose returns a glass bottle. Existing food data and seasoning are preserved."
+}

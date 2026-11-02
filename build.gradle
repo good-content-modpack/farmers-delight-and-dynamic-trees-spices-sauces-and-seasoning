@@ -56,6 +56,7 @@ repositories {
 
 dependencies {
     minecraft 'net.minecraftforge:forge:1.20.1-47.4.22'
+    compileOnly fg.deobf('curse.maven:emi-580555:8081375')
     // Exact accepted-pack CurseForge artifacts, not nominally-equal substitute bytes.
     implementation fg.deobf('curse.maven:farmers-delight-398521:8007609')
     implementation fg.deobf('curse.maven:dynamic-trees-252818:7502488')
