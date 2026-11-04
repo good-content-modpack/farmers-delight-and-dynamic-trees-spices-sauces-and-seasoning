@@ -6,3 +6,5 @@ run/
 *.iml
 __pycache__/
 *.pyc
+# Locally cached binaries; Packwiz metadata/hashes remain tracked separately.
+/gradle/wrapper/gradle-wrapper.jar
