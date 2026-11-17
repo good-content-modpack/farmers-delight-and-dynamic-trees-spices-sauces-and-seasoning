@@ -18,6 +18,14 @@ class NativeBiteTransitionTest {
         assertFalse(NativeBiteTransition.debited(false, 4, 2, 2, true));
     }
 
+    @Test void maximumNativeYieldAndPreviewNeverInventAnotherPaidServing() {
+        assertEquals(1D / 64D, NativeBiteTransition.fraction(64));
+        assertTrue(NativeBiteTransition.debited(true, 64, 1, 0, true));
+        assertFalse(NativeBiteTransition.debited(true, 64, 0, 0, false)); // final cleanup
+        assertFalse(NativeBiteTransition.debited(false, 64, 64, 64, true)); // preview/rejected
+        assertThrows(IllegalArgumentException.class, () -> NativeBiteTransition.fraction(65));
+    }
+
     @Test void successfulWrongOrUnpaidTransitionFailsVisibly() {
         assertThrows(IllegalStateException.class, () -> NativeBiteTransition.debited(true, 4, 2, 2, true));
         assertThrows(IllegalStateException.class, () -> NativeBiteTransition.debited(true, 4, 2, 1, false));
