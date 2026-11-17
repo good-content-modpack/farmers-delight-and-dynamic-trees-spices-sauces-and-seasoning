@@ -8,7 +8,13 @@ public final class SeasoningMixinPlugin implements IMixinConfigPlugin {
     @Override public void onLoad(String name) {}
     @Override public String getRefMapperConfig() { return null; }
     @Override public boolean shouldApplyMixin(String target,String mixin) {
-        return !mixin.endsWith("SpoutMixin") || getClass().getClassLoader().getResource("com/simibubi/create/content/fluids/spout/FillingBySpout.class")!=null;
+        if (mixin.endsWith("SpoutMixin"))
+            return getClass().getClassLoader().getResource("com/simibubi/create/content/fluids/spout/FillingBySpout.class") != null;
+        if (mixin.contains("Kaleidoscope")) {
+            var loader = getClass().getClassLoader();
+            return loader.getResource("com/github/ysbbbbbb/kaleidoscopecookery/block/food/FoodBiteBlock.class") != null;
+        }
+        return true;
     }
     @Override public void acceptTargets(Set<String> own,Set<String> other) {}
     @Override public List<String> getMixins() { return null; }

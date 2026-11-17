@@ -19,6 +19,10 @@ public final class KettleClientEvents {
                 ItemBlockRenderTypes.setRenderLayer(SauceContent.fluid(id),RenderType.translucent());
                 ItemBlockRenderTypes.setRenderLayer(SauceContent.flowing(id),RenderType.translucent());
             }
+            // The tagged carrier is not a named SpiceCatalog sauce, but it uses
+            // the same translucent sauce texture in tanks and fluid renderers.
+            ItemBlockRenderTypes.setRenderLayer(SauceContent.fluid(SauceContent.MIXED),RenderType.translucent());
+            ItemBlockRenderTypes.setRenderLayer(SauceContent.flowing(SauceContent.MIXED),RenderType.translucent());
         });
     }
 }

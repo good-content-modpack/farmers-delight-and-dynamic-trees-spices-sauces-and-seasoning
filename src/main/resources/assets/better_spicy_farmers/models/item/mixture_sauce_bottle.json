@@ -1,0 +1,4 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": { "layer0": "better_spicy_farmers:item/chilli_sauce_bottle" }
+}

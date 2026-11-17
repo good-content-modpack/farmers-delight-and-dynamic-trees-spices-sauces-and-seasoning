@@ -45,7 +45,26 @@ minecraft {
     }
 }
 
+// KC placed serving sources compile against the same pinned 1.6.0 bytes as the
+// Cooking source they replace. Never substitute an unverified repo artifact.
+def kaleidoscopePath = providers.gradleProperty('kaleidoscopeJar').orNull
+if (kaleidoscopePath == null || kaleidoscopePath.isBlank())
+    throw new GradleException('Bind pinned KC 1.6.0 with -PkaleidoscopeJar=/absolute/path/to/jar')
+def kaleidoscopeInput = file(kaleidoscopePath)
+if (!kaleidoscopeInput.isFile()) throw new GradleException("Missing pinned KC jar: ${kaleidoscopeInput}")
+def kaleidoscopeBytes = kaleidoscopeInput.bytes
+def kaleidoscopeHash = java.security.MessageDigest.getInstance('SHA-256').digest(kaleidoscopeBytes).encodeHex().toString()
+def kaleidoscopeDirectory = file(".gradle/kc-provider/${kaleidoscopeHash}")
+def kaleidoscopeSnapshot = new File(kaleidoscopeDirectory, "kaleidoscope-cookery-${kaleidoscopeHash}.jar")
+if (!kaleidoscopeSnapshot.isFile()) {
+    kaleidoscopeDirectory.mkdirs()
+    java.nio.file.Files.write(kaleidoscopeSnapshot.toPath(), kaleidoscopeBytes)
+} else if (!java.util.Arrays.equals(kaleidoscopeSnapshot.bytes, kaleidoscopeBytes))
+    throw new GradleException("Corrupted immutable KC snapshot: ${kaleidoscopeSnapshot}")
+def kaleidoscopeDependency = "bettercontent.kc.local:kaleidoscope-cookery:${kaleidoscopeHash}"
+
 repositories {
+    flatDir { dirs kaleidoscopeDirectory; content { includeGroup('bettercontent.kc.local') } }
     maven { url = 'https://maven.minecraftforge.net' }
     maven { url = 'https://cursemaven.com'; content { includeGroup 'curse.maven' } }
     maven { url = 'https://maven.createmod.net' }
@@ -56,6 +75,7 @@ repositories {
 
 dependencies {
     minecraft 'net.minecraftforge:forge:1.20.1-47.4.22'
+    compileOnly fg.deobf(kaleidoscopeDependency)
     compileOnly fg.deobf('curse.maven:emi-580555:8081375')
     // Exact accepted-pack CurseForge artifacts, not nominally-equal substitute bytes.
     implementation fg.deobf('curse.maven:farmers-delight-398521:8007609')

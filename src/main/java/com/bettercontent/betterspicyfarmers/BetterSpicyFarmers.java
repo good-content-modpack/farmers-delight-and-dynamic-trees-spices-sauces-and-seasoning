@@ -32,5 +32,10 @@ public final class BetterSpicyFarmers {
 
     private void commonSetup(FMLCommonSetupEvent event) {
         if (ModList.get().isLoaded("diet")) event.enqueueWork(DietIntegration::register);
+        // Temporary source-cutover guard: the existing Cooking JAR owns these same KC hooks.
+        // Retirement removes Cooking atomically; this guard is removed or replaced by a
+        // visible incompatibility error at the final active-mod gate.
+        if (ModList.get().isLoaded("kaleidoscope_cookery"))
+            event.enqueueWork(com.bettercontent.betterspicyfarmers.seasoning.KaleidoscopePlacedFood::register);
     }
 }
