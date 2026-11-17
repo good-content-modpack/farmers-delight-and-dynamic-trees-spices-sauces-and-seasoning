@@ -12,14 +12,25 @@ import net.minecraftforge.fluids.capability.templates.FluidHandlerItemStack;
 public final class RecoveryFlaskItem extends Item {
     public RecoveryFlaskItem() { super(new Properties().stacksTo(1)); }
     public static ItemStack containing(FluidStack fluid) {
-        if (fluid.isEmpty() || fluid.getAmount() > 1000) throw new IllegalArgumentException("Salvage volume");
+        // Preserve even malformed owned fluid payloads on block removal; the handler
+        // refuses extraction until a valid composition can be established.
+        if (fluid.isEmpty() || fluid.getAmount() > 1000 ||
+                !(fluid.getFluid() == Fluids.WATER || SauceContent.id(fluid.getFluid()) != null))
+            throw new IllegalArgumentException("Invalid salvage volume or fluid type");
         ItemStack item = new ItemStack(KettleContent.RECOVERY.get());
         item.getOrCreateTag().put(FluidHandlerItemStack.FLUID_NBT_KEY,fluid.writeToNBT(new CompoundTag()));
         return item;
     }
     @Override public ICapabilityProvider initCapabilities(ItemStack stack, CompoundTag nbt) {
         return new FluidHandlerItemStack(stack,1000) {
-            @Override public boolean canFillFluidType(FluidStack fluid) { return fluid.getFluid() == Fluids.WATER || SauceContent.id(fluid.getFluid()) != null; }
+            @Override public boolean canFillFluidType(FluidStack fluid) {
+                FluidStack current = getFluid();
+                return (fluid.getFluid() == Fluids.WATER && !fluid.hasTag() || SauceContent.valid(fluid))
+                        && (current.isEmpty() || current.isFluidEqual(fluid));
+            }
+            @Override public boolean canDrainFluidType(FluidStack fluid) {
+                return fluid.getFluid() == Fluids.WATER && !fluid.hasTag() || SauceContent.valid(fluid);
+            }
         };
     }
 }

@@ -10,7 +10,7 @@ public final class KettleMenu extends AbstractContainerMenu {
     private final KettleBlockEntity kettle;
     private final ContainerData values;
     public KettleMenu(int id,Inventory inventory,BlockPos pos) {
-        this(id,inventory,(KettleBlockEntity)inventory.player.level().getBlockEntity(pos),new SimpleContainerData(3));
+        this(id,inventory,(KettleBlockEntity)inventory.player.level().getBlockEntity(pos),new SimpleContainerData(5));
     }
     public KettleMenu(int id,Inventory inventory,KettleBlockEntity kettle,ContainerData data) {
         super(KettleContent.MENU.get(),id); this.kettle=kettle; values=data;
@@ -22,6 +22,8 @@ public final class KettleMenu extends AbstractContainerMenu {
     public int progress() { return values.get(0); }
     public int inputMb() { return values.get(1); }
     public int outputMb() { return values.get(2); }
+    public int previewItems() { return values.get(3); }
+    public double previewDoseUnits() { return values.get(4) / 1000.0; }
     @Override public boolean stillValid(Player player) {
         return stillValid(ContainerLevelAccess.create(kettle.getLevel(),kettle.getBlockPos()),player,KettleContent.KETTLE.get());
     }

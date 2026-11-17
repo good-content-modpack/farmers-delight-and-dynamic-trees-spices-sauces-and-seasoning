@@ -25,6 +25,8 @@ public final class KettleScreen extends AbstractContainerScreen<KettleMenu> {
         if(x>=leftPos+152 && x<leftPos+165 && y>=topPos+17 && y<topPos+70)
             graphics.renderTooltip(font,Component.translatable("tooltip.better_spicy_farmers.kettle_output",menu.outputMb()),x,y);
         if(x>=leftPos+104 && x<leftPos+129 && y>=topPos+25 && y<topPos+34)
-            graphics.renderTooltip(font,Component.translatable("tooltip.better_spicy_farmers.kettle_progress",menu.progress(),1200),x,y);
+            graphics.renderTooltip(font,Component.literal("Mixture: " + menu.previewItems() + " ingredients; "
+                    + (menu.previewDoseUnits() >= 32.767 ? "at least 32.767" : java.lang.String.format(java.util.Locale.ROOT,"%.3f",menu.previewDoseUnits()))
+                    + " spice units / 50 mB; " + menu.progress() + "/1200 heated ticks"),x,y);
     }
 }

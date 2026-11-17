@@ -17,12 +17,12 @@ public abstract class SpoutMixin {
     }
     @Inject(method="getRequiredAmountForItem",at=@At("HEAD"),cancellable=true,remap=false)
     private static void spicy$amount(Level level,ItemStack item,FluidStack fluid,CallbackInfoReturnable<Integer> cir) {
-        if(SpoutSeasoning.food(item) && SpoutSeasoning.sauce(fluid)!=null)
-            cir.setReturnValue(SpoutSeasoning.capacity(item) ? 50 : -1);
+        if(SpoutSeasoning.food(item) && com.bettercontent.betterspicyfarmers.sauce.SauceContent.id(fluid.getFluid())!=null)
+            cir.setReturnValue(SpoutSeasoning.capacity(item) && SpoutSeasoning.sauce(fluid)!=null ? 50 : -1);
     }
     @Inject(method="fillItem",at=@At("HEAD"),cancellable=true,remap=false)
     private static void spicy$fill(Level level,int required,ItemStack item,FluidStack fluid,CallbackInfoReturnable<ItemStack> cir) {
-        if(SpoutSeasoning.food(item) && SpoutSeasoning.sauce(fluid)!=null)
+        if(SpoutSeasoning.food(item) && com.bettercontent.betterspicyfarmers.sauce.SauceContent.id(fluid.getFluid())!=null)
             cir.setReturnValue(SpoutSeasoning.fill(required,item,fluid));
     }
 }

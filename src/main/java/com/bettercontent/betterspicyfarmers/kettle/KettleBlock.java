@@ -29,10 +29,12 @@ public final class KettleBlock extends BaseEntityBlock {
         if(level.isClientSide) return InteractionResult.SUCCESS;
         ItemStack held=player.getItemInHand(hand);
         if(held.is(Items.GLASS_BOTTLE) && kettle.output.getFluidAmount()>=250) {
-            String id=SauceContent.id(kettle.output.getFluid().getFluid());
-            if(id!=null) {
-                kettle.output.drain(250,FluidAction.EXECUTE);
-                replaceOne(player,hand,SauceBottleItem.create(id,250));
+            var portion=kettle.output.drain(250,FluidAction.SIMULATE);
+            if(portion.getAmount()==250 && SauceContent.valid(portion)) {
+                ItemStack filled=SauceBottleItem.fromFluid(portion);
+                var committed=kettle.output.drain(portion,FluidAction.EXECUTE);
+                if(!committed.isFluidStackIdentical(portion)) throw new IllegalStateException("Kettle bottle preflight changed");
+                replaceOne(player,hand,filled);
                 return InteractionResult.CONSUME;
             }
         }
