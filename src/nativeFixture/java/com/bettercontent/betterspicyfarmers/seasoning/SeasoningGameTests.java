@@ -13,9 +13,7 @@ import net.minecraft.world.item.*;
 import net.minecraft.world.item.crafting.CraftingBookCategory;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.phys.*;
-import net.minecraftforge.common.capabilities.ForgeCapabilities;
 import net.minecraftforge.common.util.FakePlayerFactory;
-import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.gametest.*;
 import vectorwing.farmersdelight.common.block.FeastBlock;
 import vectorwing.farmersdelight.common.registry.ModBlocks;
@@ -47,7 +45,7 @@ public final class SeasoningGameTests {
     public static void exactCraftingAndStackConservation(GameTestHelper h) {
         CraftingContainer grid=grid(); ItemStack food=new ItemStack(Items.MUSHROOM_STEW,1);
         food.setHoverName(net.minecraft.network.chat.Component.literal("Preserved name")); food.getOrCreateTag().putString("unrelated","preserve");
-        grid.setItem(0,food); grid.setItem(4,SauceBottleItem.create("chilli_sauce",250));
+        grid.setItem(0,food); grid.setItem(4,SauceBottleItem.full(NativeSauces.named("chilli_sauce"),16));
         var recipe=recipe(); h.assertTrue(recipe.matches(grid,h.getLevel()),"valid dose recipe");
         ItemStack output=recipe.assemble(grid,h.getLevel().registryAccess());
         h.assertTrue(output.is(Items.MUSHROOM_STEW) && output.getCount()==1,"same item nutrition/vessel");
@@ -55,20 +53,40 @@ public final class SeasoningGameTests {
         h.assertTrue(!food.getOrCreateTag().contains(SeasoningNbt.KEY),"assemble does not mutate input");
         var rest=recipe.getRemainingItems(grid);
         h.assertTrue(rest.get(0).isEmpty(),"food vessel not returned at seasoning time");
-        h.assertTrue(rest.get(4).getCapability(ForgeCapabilities.FLUID_HANDLER_ITEM).orElseThrow(IllegalStateException::new).getFluidInTank(0).getAmount()==200,"exact 200 remainder");
+        h.assertTrue(SauceBottleItem.read(rest.get(4)).orElseThrow().remainingDoses()==4,"one physical bottle has four splashes remaining");
+        h.assertTrue(grid.getItem(4).getCount()==16,"neighboring fifteen bottles are not mutated");
         ItemStack stacked=new ItemStack(Items.BREAD,64); grid.setItem(0,stacked);
         ItemStack seasoned=recipe.assemble(grid,h.getLevel().registryAccess());
         h.assertTrue(stacked.getCount()==64 && seasoned.getCount()==1,"one food unit not whole stack");
         h.assertTrue(!ItemStack.isSameItemSameTags(stacked,seasoned),"different seasoning cannot merge");
-        grid.setItem(4,SauceBottleItem.create("chilli_sauce",50));
+        grid.setItem(4,SauceBottleItem.create(NativeSauces.named("chilli_sauce"),1,1));
         h.assertTrue(recipe.getRemainingItems(grid).get(4).is(Items.GLASS_BOTTLE),"exact final glass bottle once");
+        h.succeed();
+    }
+    @GameTest(template="empty",timeoutTicks=10)
+    public static void emiExamplesUseActualOneToFiveBottleRemaindersAndPlacedFood(GameTestHelper h) {
+        Item[] foods = {Items.BREAD, Items.CAKE, ModBlocks.APPLE_PIE.get().asItem(),
+                ModBlocks.ROAST_CHICKEN_BLOCK.get().asItem()};
+        for (Item item : foods) for (int doses = 1; doses <= 5; doses++) {
+            ItemStack food = new ItemStack(item);
+            h.assertTrue(food.isEdible() || PlacedFoodAdapters.isSupportedItem(food), "real supported EMI food family");
+            ItemStack bottle = SauceBottleItem.create(NativeSauces.named("chilli_sauce"), doses, 1);
+            CraftingContainer grid = grid(); grid.setItem(0, food); grid.setItem(1, bottle);
+            var recipe = recipe();
+            h.assertTrue(recipe.matches(grid, h.getLevel()), "EMI example matches native seasoning recipe");
+            h.assertTrue(!recipe.assemble(grid, h.getLevel().registryAccess()).isEmpty(), "native produced food");
+            ItemStack rest = recipe.getRemainingItems(grid).get(1);
+            if (doses == 1) h.assertTrue(rest.is(Items.GLASS_BOTTLE), "last splash returns glass");
+            else h.assertTrue(SauceBottleItem.read(rest).orElseThrow().remainingDoses() == doses - 1,
+                    "native partial remainder conserves splashes");
+        }
         h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=10)
     public static void repeatedMixedDoseAndInvalidMetadata(GameTestHelper h) {
         CraftingContainer grid=grid(); grid.setItem(0,new ItemStack(Items.BREAD));
         for(int i=0;i<5;i++) {
-            grid.setItem(4,SauceBottleItem.create(i%2==0?"chilli_sauce":"garlic_sauce",250));
+            grid.setItem(4,SauceBottleItem.full(NativeSauces.named(i%2==0?"chilli_sauce":"garlic_sauce"),1));
             h.assertTrue(recipe().matches(grid,h.getLevel()),"dose fits"); grid.setItem(0,recipe().assemble(grid,h.getLevel().registryAccess()));
         }
         h.assertTrue(!recipe().matches(grid,h.getLevel()),"sixth dose rejected");
@@ -84,7 +102,7 @@ public final class SeasoningGameTests {
         BlockPos pos=h.absolutePos(new BlockPos(2,2,2)); var level=h.getLevel();
         level.setBlock(pos.below(),Blocks.STONE.defaultBlockState(),3);
         Block block=ModBlocks.ROAST_CHICKEN_BLOCK.get(); var state=block.defaultBlockState(); level.setBlock(pos,state,3);
-        ItemStack whole=new ItemStack(block.asItem()); SeasoningNbt.write(whole,new SeasoningDose(Map.of("chilli_sauce",50)));
+        ItemStack whole=new ItemStack(block.asItem()); SeasoningNbt.write(whole,NativeSauces.dose("chilli_sauce",50));
         var player=FakePlayerFactory.get(level,new com.mojang.authlib.GameProfile(UUID.randomUUID(),"SpiceFeast")); player.getInventory().clearContent(); player.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(Items.BOWL));
         block.setPlacedBy(level,pos,state,player,whole); // Actual native placement persistence hook.
         int portions=PlacedFoodAdapters.remaining(state); h.assertTrue(portions==4,"native FD feast family");
@@ -108,7 +126,7 @@ public final class SeasoningGameTests {
             BlockPos pos=h.absolutePos(new BlockPos(2+i*3,2,5));
             level.setBlock(pos.below(),Blocks.STONE.defaultBlockState(),3);
             Block block=foods[i]; var state=block.defaultBlockState(); level.setBlock(pos,state,3);
-            ItemStack whole=new ItemStack(block.asItem()); SeasoningNbt.write(whole,new SeasoningDose(Map.of("chilli_sauce",50)));
+            ItemStack whole=new ItemStack(block.asItem()); SeasoningNbt.write(whole,NativeSauces.dose("chilli_sauce",50));
             block.setPlacedBy(level,pos,state,player,whole);
             int portions=PlacedFoodAdapters.remaining(state);
             h.assertTrue(PlacedSeasoningData.get(level).find(pos,state,portions).isPresent(),"actual placement hook persisted native family");
@@ -116,16 +134,6 @@ public final class SeasoningGameTests {
             h.assertTrue(level.getBlockState(pos).isAir(),"native break removed placed food");
             h.assertTrue(PlacedSeasoningData.get(level).find(pos,state,portions).isEmpty(),"state dispatch cleared ledger before native removal override");
         }
-        h.succeed();
-    }
-    @GameTest(template="empty",timeoutTicks=10)
-    public static void nativeSpoutConservesStackAndFluid(GameTestHelper h) {
-        ItemStack input=new ItemStack(Items.BREAD,5); FluidStack sauce=new FluidStack(SauceContent.fluid("chilli_sauce"),249);
-        // Production adapter is invoked by the optional actual Create mixin.
-        ItemStack output=SpoutSeasoning.fill(50,input,sauce);
-        h.assertTrue(input.getCount()==4 && output.getCount()==1 && sauce.getAmount()==199,"spout exact unit and50mB");
-        h.assertTrue(SeasoningNbt.read(output).orElseThrow().totalMb()==50,"spout same metadata contract");
-        h.assertTrue(SpoutSeasoning.fill(49,input,sauce).isEmpty() && input.getCount()==4 && sauce.getAmount()==199,"wrong amount inert");
         h.succeed();
     }
 }

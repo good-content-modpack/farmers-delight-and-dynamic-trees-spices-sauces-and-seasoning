@@ -1,40 +1,46 @@
 package com.bettercontent.betterspicyfarmers.kettle;
 
-import com.bettercontent.betterspicyfarmers.sauce.*;
-import com.simibubi.create.content.fluids.spout.FillingBySpout;
-import com.simibubi.create.content.fluids.transfer.GenericItemEmptying;
-import com.simibubi.create.content.fluids.transfer.GenericItemFilling;
-import net.minecraft.gametest.framework.*;
-import net.minecraft.world.item.*;
-import net.minecraftforge.fluids.FluidStack;
-import net.minecraftforge.gametest.*;
+import com.bettercontent.betterspicyfarmers.sauce.SauceContent;
+import com.bettercontent.betterspicyfarmers.sauce.create.SauceMachineBlock;
+import com.bettercontent.betterspicyfarmers.sauce.create.SauceMachineContent;
+import com.bettercontent.betterspicyfarmers.sauce.create.SauceMachineEntity;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraftforge.common.capabilities.ForgeCapabilities;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
 
-/** Exact pinned Create transfer algorithms, not substitute fluid-handler calls.
- * A separate in-world pump/pipe rig is still required for transport qualification. */
+/** Real registered Create-facing machine ports; no fluid bottle/spout compatibility. */
 @GameTestHolder(SauceContent.MOD)
 @PrefixGameTestTemplate(false)
 public final class KettleCreateGameTests {
-    @GameTest(template="empty",timeoutTicks=20)
-    public static void actualCreateBottleTransfer(GameTestHelper helper) {
-        for(String id:com.bettercontent.betterspicyfarmers.api.SpiceCatalog.sauces().keySet()) {
-            var level=helper.getLevel();
-            ItemStack partial=SauceBottleItem.create(id,150);
-            helper.assertTrue(GenericItemEmptying.canItemBeEmptied(level,partial),"Create accepts partial bottle");
-            var simulated=GenericItemEmptying.emptyItem(level,partial,true);
-            helper.assertTrue(simulated.getFirst().getAmount()==150 && partial.getCount()==1,"Create simulation exact and unchanged");
-            var emptied=GenericItemEmptying.emptyItem(level,partial,false);
-            helper.assertTrue(emptied.getFirst().getAmount()==150 && emptied.getFirst().getFluid()==SauceContent.fluid(id),"Create empties exact named fluid");
-            helper.assertTrue(emptied.getSecond().is(Items.GLASS_BOTTLE) && partial.isEmpty(),"Create returns glass once");
-            ItemStack bottle=SauceBottleItem.create(id,150);
-            FluidStack supply=new FluidStack(SauceContent.fluid(id),100);
-            ItemStack full=GenericItemFilling.fillItem(level,100,bottle,supply);
-            helper.assertTrue(full.getCapability(net.minecraftforge.common.capabilities.ForgeCapabilities.FLUID_HANDLER_ITEM).orElseThrow(IllegalStateException::new).getFluidInTank(0).getAmount()==250,"Create fills partial remainder");
-            FluidStack spoutTank=new FluidStack(SauceContent.fluid(id),500);
-            ItemStack glass=new ItemStack(Items.GLASS_BOTTLE);
-            ItemStack spoutResult=FillingBySpout.fillItem(level,250,glass,spoutTank);
-            helper.assertTrue(spoutResult.is(SauceContent.bottle(id)),"Create recipe fills named bottle");
-            helper.assertTrue(spoutTank.getAmount()==250,"spout debits250 exactly");
-        }
-        helper.succeed();
+    @GameTest(templateNamespace="better_spicy_farmers",template="sauce_machine",timeoutTicks=20)
+    public static void rearShaftAndCapabilityLifecycle(GameTestHelper h) {
+        var pos = h.absolutePos(new BlockPos(2,2,2));
+        var block=SauceMachineContent.MAKER.get();
+        var state=block.defaultBlockState().setValue(SauceMachineBlock.FACING,Direction.EAST);
+        h.getLevel().setBlock(pos,state,3);
+        var maker=(SauceMachineEntity)h.getLevel().getBlockEntity(pos);
+        h.assertTrue(block.hasShaftTowards(h.getLevel(),pos,state,Direction.WEST),"rear shaft west for east-facing machine");
+        h.assertTrue(!block.hasShaftTowards(h.getLevel(),pos,state,Direction.EAST),"front never a shaft");
+        h.assertTrue(maker.calculateStressApplied()==8,"maker kinetic stress impact 8 SU/RPM");
+        var top=maker.getCapability(ForgeCapabilities.ITEM_HANDLER,Direction.UP);
+        var bottom=maker.getCapability(ForgeCapabilities.ITEM_HANDLER,Direction.DOWN);
+        var side=maker.getCapability(ForgeCapabilities.ITEM_HANDLER,Direction.EAST);
+        h.assertTrue(top.isPresent() && bottom.isPresent() && side.isPresent(),"real sided handlers present");
+        h.assertTrue(top.orElseThrow(IllegalStateException::new).insertItem(0,new ItemStack(Items.CARROT),true).is(Items.CARROT),
+                "non-spice top input rejected");
+        h.assertTrue(side.orElseThrow(IllegalStateException::new).insertItem(0,new ItemStack(Items.GLASS_BOTTLE,4),false).isEmpty(),
+                "horizontal four glass accepted");
+        h.assertTrue(maker.inventory.getStackInSlot(6).getCount()==4,"horizontal handler maps bottle buffer");
+        maker.invalidateCaps();
+        h.assertTrue(!top.isPresent() && !bottom.isPresent() && !side.isPresent(),"old handler invalid after removal");
+        maker.reviveCaps();
+        h.assertTrue(maker.getCapability(ForgeCapabilities.ITEM_HANDLER,Direction.UP).isPresent(),"new handler revived");
+        h.succeed();
     }
 }

@@ -18,41 +18,22 @@ final class SpiceResourcesTest {
         } catch (IOException ex) { throw new UncheckedIOException(ex); }
     }
     private static String own(String id) { return "better_spicy_farmers:" + id; }
-    @Test void canonicalProfilesAndAllCreateRecipesConserveWaterAndIngredients() {
+    @Test void canonicalProfilesAndBottleMachineRecipes() {
         var document = SpiceProfileCodec.parse(json("data/better_spicy_farmers/spice_potencies/default.json"));
         assertEquals(SpiceCatalog.defaultRoots(), document.roots());
         assertTrue(document.preparations().isEmpty());
-        for (var entry : SpiceCatalog.sauces().entrySet()) {
-            String id = entry.getKey(); var profile = entry.getValue();
-            JsonObject recipe = json("data/better_spicy_farmers/recipes/sauce/create/" + id + ".json");
-            assertEquals("create:mixing", recipe.get("type").getAsString());
-            assertEquals("heated", recipe.get("heatRequirement").getAsString());
-            assertEquals(1200, recipe.get("processingTime").getAsInt());
-            JsonArray ingredients = recipe.getAsJsonArray("ingredients");
-            Map<String, Double> actual = new TreeMap<>();
-            int water = 0;
-            for (JsonElement el : ingredients) {
-                JsonObject ingredient = el.getAsJsonObject();
-                if (ingredient.has("fluid")) {
-                    assertEquals("minecraft:water", ingredient.get("fluid").getAsString());
-                    water += ingredient.get("amount").getAsInt();
-                } else {
-                    var qualified = ingredient.get("item").getAsString();
-                    assertTrue(qualified.startsWith("better_spicy_farmers:"), qualified);
-                    actual.merge(qualified.substring("better_spicy_farmers:".length()), 1d, Double::sum);
-                }
-            }
-            assertEquals(1000, water, id);
-            assertEquals(profile.ingredientEquivalents(), actual, id);
-            JsonArray outputs = recipe.getAsJsonArray("results");
-            assertEquals(1, outputs.size(), id);
-            JsonObject output = outputs.get(0).getAsJsonObject();
-            assertEquals(own(id), output.get("fluid").getAsString(), id);
-            assertEquals(1000, output.get("amount").getAsInt(), id);
-            var conditions = recipe.getAsJsonArray("conditions");
-            assertNotNull(conditions, id);
-            assertTrue(conditions.toString().contains("create"), id);
+        var kettle = json("data/better_spicy_farmers/recipes/kettle/kettle.json");
+        assertEquals("I I/IBI/III", String.join("/", kettle.getAsJsonArray("pattern").asList().stream()
+                .map(JsonElement::getAsString).toList()));
+        assertEquals(own("kettle"), kettle.getAsJsonObject("result").get("item").getAsString());
+        for (String id : List.of("automatic_sauce_maker", "saucer")) {
+            var recipe = json("data/better_spicy_farmers/recipes/" + id + ".json");
+            assertEquals("minecraft:crafting_shaped", recipe.get("type").getAsString());
+            assertEquals(own(id), recipe.getAsJsonObject("result").get("item").getAsString());
+            assertEquals("forge:mod_loaded", recipe.getAsJsonArray("conditions").get(0).getAsJsonObject().get("type").getAsString());
+            assertEquals("create", recipe.getAsJsonArray("conditions").get(0).getAsJsonObject().get("modid").getAsString());
         }
+        assertEquals(14, SpiceCatalog.sauces().size(), "Named templates remain, not fluid registries");
     }
     @Test void cinnamonVoluntaryDropsDoNotRequireSpeciesInLootContext() {
         // DT 1.4.10 voluntary contexts contain state, fertility and season factor, not SPECIES.

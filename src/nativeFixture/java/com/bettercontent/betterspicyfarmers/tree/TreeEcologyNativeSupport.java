@@ -161,6 +161,12 @@ final class TreeEcologyNativeSupport {
         h.assertTrue(TreeHelper.isBranch(h.getBlockState(TRUNK)), "Public bonemeal did not transition native sapling: " + id + ", attempts=" + meals);
         assertTree(h, TRUNK, id);
         note("ASSISTED seed->sapling->native tree id=" + id + " bonemealAttempts=" + meals + "; not random growth acceptance");
+        // Dynamic Trees replaces the opaque soil during bonemeal growth. Enqueue
+        // that replacement through the real light engine before checking its
+        // settled root/trunk brightness; do not supply synthetic light values.
+        var light=h.getLevel().getChunkSource().getLightEngine();
+        light.checkBlock(h.absolutePos(SOIL));
+        light.checkBlock(h.absolutePos(TRUNK));
         long transitionTick = h.getTick();
         h.runAfterDelay(1, () -> awaitRootLight(h, actor, s, id, continuation, transitionTick));
     }

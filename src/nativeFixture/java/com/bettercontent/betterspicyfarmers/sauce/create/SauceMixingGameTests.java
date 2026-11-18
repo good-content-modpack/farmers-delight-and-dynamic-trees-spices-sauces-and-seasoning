@@ -1,130 +1,74 @@
 package com.bettercontent.betterspicyfarmers.sauce.create;
 
-import com.bettercontent.betterspicyfarmers.api.SpiceCatalog;
 import com.bettercontent.betterspicyfarmers.cultivation.CultivationContent;
+import com.bettercontent.betterspicyfarmers.sauce.NativeSauces;
+import com.bettercontent.betterspicyfarmers.sauce.SauceBottleItem;
 import com.bettercontent.betterspicyfarmers.sauce.SauceContent;
-import com.simibubi.create.AllBlocks;
-import com.simibubi.create.AllBlockEntityTypes;
-import com.simibubi.create.AllRecipeTypes;
-import com.simibubi.create.content.kinetics.mixer.MechanicalMixerBlockEntity;
-import com.simibubi.create.content.kinetics.mixer.MixingRecipe;
-import com.simibubi.create.content.processing.basin.BasinBlock;
-import com.simibubi.create.content.processing.basin.BasinBlockEntity;
-import com.simibubi.create.content.processing.basin.BasinRecipe;
-import com.simibubi.create.content.processing.burner.BlazeBurnerBlock;
-import com.simibubi.create.content.processing.burner.BlazeBurnerBlock.HeatLevel;
-import com.simibubi.create.content.processing.recipe.HeatCondition;
-import java.util.*;
-import net.minecraft.core.*;
-import net.minecraft.gametest.framework.*;
+import java.util.List;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.Recipe;
-import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.material.Fluids;
+import net.minecraftforge.common.capabilities.ForgeCapabilities;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.capability.IFluidHandler.FluidAction;
-import net.minecraftforge.gametest.*;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
 
-/** Nonshipping native algorithm fixture. Actual placed basins, real recipe manager,
- * native mixer lookup and the BasinRecipe transaction invoked by the mixer.
- * This is NOT a powered kinetic-block/pipe integration or duration measurement.
- */
+/** Native maker selection, hopper port and real kinetic production. */
 @GameTestHolder(SauceContent.MOD)
 @PrefixGameTestTemplate(false)
 public final class SauceMixingGameTests {
-    /** Exposes only the native protected query; no overrides, injected recipe,
-     * private-field writes, speed forcing, or replacement transaction logic. */
-    private static final class MixerLookup extends MechanicalMixerBlockEntity {
-        MixerLookup(Level level,BlockPos basin) {
-            super(AllBlockEntityTypes.MECHANICAL_MIXER.get(),basin.above(2),AllBlocks.MECHANICAL_MIXER.getDefaultState());
-            setLevel(level);
-        }
-        List<Recipe<?>> candidates() { return getMatchingRecipes(); }
-    }
-    private static ResourceLocation recipeId(String id) { return new ResourceLocation(SauceContent.MOD,"sauce/create/"+id); }
-    private static MixingRecipe recipe(GameTestHelper helper,String id) {
-        Recipe<?> found=helper.getLevel().getRecipeManager().byKey(recipeId(id)).orElseThrow(() -> new AssertionError("Missing loaded mixing recipe "+id));
-        helper.assertTrue(found instanceof MixingRecipe,"real Create mixing serializer: "+id);
-        helper.assertTrue(found.getType()==AllRecipeTypes.MIXING.getType(),"native MIXING recipe type: "+id);
-        return (MixingRecipe)found;
-    }
-    private static BasinBlockEntity basin(GameTestHelper helper,int index,boolean heated) {
-        BlockPos pos=helper.absolutePos(new BlockPos(2+3*(index%4),2,2+3*(index/4)));
-        helper.getLevel().setBlock(pos.below(),heated?AllBlocks.BLAZE_BURNER.getDefaultState().setValue(BlazeBurnerBlock.HEAT_LEVEL,HeatLevel.KINDLED):Blocks.STONE.defaultBlockState(),3);
-        helper.getLevel().setBlock(pos,AllBlocks.BASIN.getDefaultState().setValue(BasinBlock.FACING,Direction.DOWN),3);
-        return (BasinBlockEntity)helper.getLevel().getBlockEntity(pos);
-    }
-    private static void fill(GameTestHelper helper,BasinBlockEntity basin,SpiceCatalog.SauceProfile profile,int water) {
-        int slot=0;
-        for(var entry:new TreeMap<>(profile.ingredientEquivalents()).entrySet()) {
-            ItemStack stack=new ItemStack(CultivationContent.item(entry.getKey()),entry.getValue().intValue());
-            helper.assertTrue(basin.getInputInventory().insertItem(slot++,stack,false).isEmpty(),"basin admits entire ingredient cost");
-        }
-        helper.assertTrue(basin.inputTank.getPrimaryHandler().fill(new FluidStack(Fluids.WATER,water),FluidAction.EXECUTE)==water,"basin admits exact water");
-    }
-    private static int itemCount(BasinBlockEntity basin) {
-        int count=0;
-        for(var inventory:basin.getInvs()) for(int i=0;i<inventory.getSlots();i++) count+=inventory.getStackInSlot(i).getCount();
-        return count;
-    }
-    private static int output(BasinBlockEntity basin,net.minecraft.world.level.material.Fluid fluid) {
-        var handler=basin.getTanks().getSecond().getCapability().orElseThrow(IllegalStateException::new);
-        int total=0;
-        for(int i=0;i<handler.getTanks();i++) if(handler.getFluidInTank(i).getFluid()==fluid) total+=handler.getFluidInTank(i).getAmount();
-        return total;
-    }
-    @GameTest(template="empty",timeoutTicks=20)
-    public static void allFourteenLoadedMixerTransactions(GameTestHelper helper) {
-        int index=0;
-        for(var profile:SpiceCatalog.sauces().values()) {
-            MixingRecipe recipe=recipe(helper,profile.id());
-            int expected=profile.ingredientEquivalents().values().stream().mapToInt(Double::intValue).sum();
-            helper.assertTrue(recipe.getIngredients().size()==expected,"exact ingredient entries incl hot16: "+profile.id());
-            helper.assertTrue(recipe.getFluidIngredients().size()==1 && recipe.getFluidIngredients().get(0).getRequiredAmount()==1000 && recipe.getFluidIngredients().get(0).test(new FluidStack(Fluids.WATER,1000)),"one1000mB water input");
-            helper.assertTrue(recipe.getFluidResults().size()==1 && recipe.getFluidResults().get(0).getFluid()==SauceContent.fluid(profile.id()) && recipe.getFluidResults().get(0).getAmount()==1000,"fixed named1000mB result");
-            helper.assertTrue(recipe.getRequiredHeat()==HeatCondition.HEATED && recipe.getProcessingDuration()==1200,"heat and declared processing duration");
-            BasinBlockEntity basin=basin(helper,index++,true);
-            fill(helper,basin,profile,1000);
-            MixerLookup mixer=new MixerLookup(helper.getLevel(),basin.getBlockPos());
-            helper.assertTrue(mixer.candidates().stream().anyMatch(r -> r.getId().equals(recipe.getId())),"actual mechanical mixer recipe lookup finds "+profile.id());
-            helper.assertTrue(BasinRecipe.match(basin,recipe),"native basin preflight accepts exact costs");
-            helper.assertTrue(itemCount(basin)==expected && basin.inputTank.getPrimaryHandler().getFluidAmount()==1000,"matching is side-effect free");
-            helper.assertTrue(BasinRecipe.apply(basin,recipe),"native mixer transaction commits");
-            helper.assertTrue(itemCount(basin)==0 && basin.inputTank.getPrimaryHandler().isEmpty(),"all and only declared costs consumed");
-            helper.assertTrue(output(basin,SauceContent.fluid(profile.id()))==1000,"one exact batch emitted");
-            helper.assertTrue(!BasinRecipe.apply(basin,recipe),"same inputs cannot commit twice");
-        }
-        helper.succeed();
-    }
-    @GameTest(template="empty",timeoutTicks=20)
-    public static void heatShortInputAndCapacityRejectAtomically(GameTestHelper helper) {
-        var profile=SpiceCatalog.sauce("hot_chilli_sauce");
-        var recipe=recipe(helper,profile.id());
-        BasinBlockEntity cold=basin(helper,0,false);
-        fill(helper,cold,profile,1000);
-        helper.assertTrue(!BasinRecipe.match(cold,recipe) && !BasinRecipe.apply(cold,recipe),"cold basin cannot process heated sauce");
-        helper.assertTrue(itemCount(cold)==16 && cold.inputTank.getPrimaryHandler().getFluidAmount()==1000,"cold refusal does not consume");
-        BasinBlockEntity shortBatch=basin(helper,1,true);
-        fill(helper,shortBatch,profile,999);
-        helper.assertTrue(!BasinRecipe.match(shortBatch,recipe) && !BasinRecipe.apply(shortBatch,recipe),"999mB cannot round into a batch");
-        helper.assertTrue(itemCount(shortBatch)==16 && shortBatch.inputTank.getPrimaryHandler().getFluidAmount()==999,"short water refusal atomic");
-        shortBatch.inputTank.getPrimaryHandler().fill(new FluidStack(Fluids.WATER,1),FluidAction.EXECUTE);
-        shortBatch.getInputInventory().extractItem(0,1,false);
-        helper.assertTrue(!BasinRecipe.match(shortBatch,recipe) && !BasinRecipe.apply(shortBatch,recipe),"15chilli cannot make hot16 sauce");
-        helper.assertTrue(itemCount(shortBatch)==15 && shortBatch.inputTank.getPrimaryHandler().getFluidAmount()==1000,"short chilli refusal atomic");
-        BasinBlockEntity blocked=basin(helper,2,true);
-        fill(helper,blocked,profile,1000);
-        var output=blocked.getTanks().getSecond().getCapability().orElseThrow(IllegalStateException::new);
-        int capacity=0;
-        for(int tank=0;tank<output.getTanks();tank++) capacity+=output.getTankCapacity(tank);
-        // Pinned basin has two1000mB output segments with enforceVariety():
-        // fill two DISTINCT fluids through the native output API, never forceFill.
-        helper.assertTrue(capacity==2000,"pinned two-segment output capacity");
-        helper.assertTrue(blocked.acceptOutputs(List.of(),List.of(new FluidStack(Fluids.LAVA,1000),new FluidStack(SauceContent.fluid("garlic_sauce"),1000)),false),"native output API fills both distinct-fluid segments");
-        helper.assertTrue(!BasinRecipe.match(blocked,recipe) && !BasinRecipe.apply(blocked,recipe),"blocked output cannot consume");
-        helper.assertTrue(itemCount(blocked)==16 && blocked.inputTank.getPrimaryHandler().getFluidAmount()==1000 && output(blocked,Fluids.LAVA)==1000 && output(blocked,SauceContent.fluid("garlic_sauce"))==1000,"blocked transaction leaves all resources unchanged");
-        helper.succeed();
+    @GameTest(templateNamespace="better_spicy_farmers",template="sauce_machine",timeoutTicks=650)
+    public static void realMotorMakerYieldAndHeatPause(GameTestHelper h) {
+        var maker=SaucePoweredGameTests.powered(h,false,-128);
+        var chilli=new ResourceLocation("better_spicy_farmers","chilli");
+        var garlic=new ResourceLocation("better_spicy_farmers","garlic");
+        h.assertTrue(maker.configure(List.of(new SauceMachineEntity.Selection(chilli,4),
+                new SauceMachineEntity.Selection(garlic,1))),"two exact saved selections");
+        var top=maker.getCapability(ForgeCapabilities.ITEM_HANDLER,Direction.UP).orElseThrow(IllegalStateException::new);
+        h.assertTrue(top.insertItem(0,new ItemStack(CultivationContent.item("chilli"),64),false).isEmpty(),
+                "one root may flood only its assigned buffer");
+        h.assertTrue(top.insertItem(1,new ItemStack(CultivationContent.item("chilli"),64),true).getCount()==64,
+                "other recipe buffer remains available under imbalanced feed");
+        h.assertTrue(top.insertItem(1,new ItemStack(CultivationContent.item("garlic")),false).isEmpty(),
+                "second saved selection can still arrive");
+        h.assertTrue(maker.getCapability(ForgeCapabilities.ITEM_HANDLER,Direction.EAST).orElseThrow(IllegalStateException::new)
+                .insertItem(0,new ItemStack(Items.GLASS_BOTTLE,4),false).isEmpty(),"side inserts only glass");
+        h.assertTrue(maker.getCapability(ForgeCapabilities.FLUID_HANDLER,Direction.EAST).orElseThrow(IllegalStateException::new)
+                .fill(new FluidStack(Fluids.WATER,1000),FluidAction.EXECUTE)==1000,"horizontal plain water accepted");
+        h.runAtTickTime(10,() -> {
+            h.assertTrue(maker.batch()!=null && maker.water.isEmpty(),"all exact costs captured at start");
+            h.assertTrue(Math.abs(maker.getSpeed())>=16 && maker.hasNetwork(),"real reversed Create network powers maker");
+        });
+        h.runAtTickTime(100,() -> {
+            h.assertTrue(maker.batch()!=null && maker.batch().progress()>0,"native work advanced at128RPM: batch="
+                    +(maker.batch()==null ? "none" : maker.batch().progress())+" output="+maker.inventory.getStackInSlot(7)
+                    +" speed="+maker.getSpeed()+" waiting="+maker.waiting());
+            h.assertTrue(maker.configure(List.of(new SauceMachineEntity.Selection(chilli,16))),
+                    "editing future recipe does not alter active paid batch");
+            h.getLevel().setBlock(maker.getBlockPos().below(),net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(),3);
+        });
+        int[] pause={0};
+        h.runAtTickTime(110,() -> pause[0]=maker.batch().progress());
+        h.runAtTickTime(140,() -> {
+            h.assertTrue(maker.batch().progress()==pause[0],"heat loss pauses without refund/dupe");
+            h.getLevel().setBlock(maker.getBlockPos().below(),net.minecraft.world.level.block.Blocks.MAGMA_BLOCK.defaultBlockState(),3);
+        });
+        h.runAtTickTime(120,() -> h.assertTrue(maker.batch()!=null && maker.batch().composition().roots().size()==2,
+                "active composition captured before ghost edit"));
+        h.runAtTickTime(365,() -> {
+            ItemStack result=maker.inventory.getStackInSlot(7);
+            h.assertTrue(result.getCount()==4 && SauceBottleItem.read(result).orElseThrow().remainingDoses()==5,
+                    "one native batch transfers exactly four full bottles");
+            h.assertTrue(SauceBottleItem.read(result).orElseThrow().composition().equals(
+                    NativeSauces.named("ginger_garlic_sauce")) == false,"captured actual four chilli + one garlic, not unrelated template");
+            h.assertTrue(maker.inventory.getStackInSlot(0).getCount()==60,"surplus ingredient never paid twice");
+            h.succeed();
+        });
     }
 }

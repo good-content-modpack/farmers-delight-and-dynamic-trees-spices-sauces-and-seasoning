@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {"layer0": "better_spicy_farmers:item/sauce_bottle", "layer1": "minecraft:item/glass_bottle"},
+  "overrides": [
+    {"predicate": {"better_spicy_farmers:bottle_state": 1.0}, "model": "better_spicy_farmers:item/sauce_bottle_partial"},
+    {"predicate": {"better_spicy_farmers:bottle_state": 2.0}, "model": "better_spicy_farmers:item/sauce_bottle_invalid"}
+  ]
+}

@@ -24,8 +24,14 @@ public final class BetterSpicyFarmers {
         TreeContent.register(bus);
         SauceContent.register(bus);
         KettleContent.register(bus);
+        if (ModList.get().isLoaded("create"))
+            com.bettercontent.betterspicyfarmers.sauce.create.SauceMachineContent.register(bus);
         SeasoningContent.register(bus);
         SpiceRuntime.register(bus);
+        // Optional cross-mod SPI is installed during construction, before queued
+        // common-setup work and gameplay can resolve or commit any serving.
+        if (ModList.get().isLoaded("better_survival_physiology"))
+            com.bettercontent.betterspicyfarmers.api.SpiceContributions.installPhysiology();
         SpiceData.register();
         bus.addListener(this::commonSetup);
     }

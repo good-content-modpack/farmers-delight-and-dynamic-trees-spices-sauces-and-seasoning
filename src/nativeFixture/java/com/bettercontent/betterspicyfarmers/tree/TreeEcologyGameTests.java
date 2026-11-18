@@ -20,21 +20,21 @@ import static com.bettercontent.betterspicyfarmers.tree.TreeEcologyNativeSupport
 @GameTestHolder(TreeContent.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class TreeEcologyGameTests {
-    @GameTest(template = "tree_ecology", batch = "spicy_tree_ecology", timeoutTicks = 200)
+    @GameTest(template = "tree_ecology", batch = "spicy_tree_ecology_01", timeoutTicks = 200)
     public static void cinnamon_registered_dt_feature_mechanical_generation(GameTestHelper h) {
         afterHabitat(h, "jungle", true, false, () -> {
         mechanicalFeature(h, "cinnamon");
         h.succeed();
         });
     }
-    @GameTest(template = "tree_ecology", batch = "spicy_tree_ecology", timeoutTicks = 200)
+    @GameTest(template = "tree_ecology", batch = "spicy_tree_ecology_02", timeoutTicks = 200)
     public static void clove_registered_dt_feature_mechanical_generation(GameTestHelper h) {
         afterHabitat(h, "mangrove_swamp", true, false, () -> {
         mechanicalFeature(h, "clove");
         h.succeed();
         });
     }
-    @GameTest(template = "tree_ecology", batch = "spicy_tree_ecology", timeoutTicks = 200)
+    @GameTest(template = "tree_ecology", batch = "spicy_tree_ecology_03", timeoutTicks = 200)
     public static void cinnamon_native_seed_to_sapling_to_assisted_tree(GameTestHelper h) {
         afterHabitat(h, "jungle", false, true, () -> {
         var actor = actor(h, "bsf_cin_seed");
@@ -42,7 +42,7 @@ public final class TreeEcologyGameTests {
         catch (RuntimeException | Error failure) { actor.close(); throw failure; }
         });
     }
-    @GameTest(template = "tree_ecology", batch = "spicy_tree_ecology", timeoutTicks = 200)
+    @GameTest(template = "tree_ecology", batch = "spicy_tree_ecology_04", timeoutTicks = 200)
     public static void clove_native_seed_to_sapling_to_assisted_tree(GameTestHelper h) {
         afterHabitat(h, "mangrove_swamp", false, true, () -> {
         var actor = actor(h, "bsf_clv_seed");
@@ -50,7 +50,7 @@ public final class TreeEcologyGameTests {
         catch (RuntimeException | Error failure) { actor.close(); throw failure; }
         });
     }
-    @GameTest(template = "tree_ecology", batch = "spicy_tree_ecology", timeoutTicks = 2400)
+    @GameTest(template = "tree_ecology", batch = "spicy_tree_ecology_05", timeoutTicks = 2400)
     public static void cinnamon_assisted_coppice_cut_regrows_and_pays_once_per_shoot(GameTestHelper h) {
         afterHabitat(h, "jungle", false, true, () -> {
         var actor = actor(h, "bsf_coppice");
@@ -109,7 +109,7 @@ public final class TreeEcologyGameTests {
         } catch (RuntimeException | Error failure) { actor.close(); throw failure; }
         });
     }
-    @GameTest(template = "tree_ecology", batch = "spicy_tree_ecology", timeoutTicks = 200)
+    @GameTest(template = "tree_ecology", batch = "spicy_tree_ecology_06", timeoutTicks = 200)
     public static void clove_native_fruit_feature_unopened_bud_choice_pays_spice_only(GameTestHelper h) {
         afterHabitat(h, "mangrove_swamp", true, true, () -> {
             try (var actor = actor(h, "bsf_clv_buds")) {
@@ -134,7 +134,7 @@ public final class TreeEcologyGameTests {
             h.succeed();
         });
     }
-    @GameTest(template = "tree_ecology", batch = "spicy_tree_ecology", timeoutTicks = 200)
+    @GameTest(template = "tree_ecology", batch = "spicy_tree_ecology_07", timeoutTicks = 200)
     public static void clove_native_fruit_feature_flowers_then_propagation_not_spice(GameTestHelper h) {
         afterHabitat(h, "mangrove_swamp", true, true, () -> {
             try (var actor = actor(h, "bsf_clv_fruit")) {

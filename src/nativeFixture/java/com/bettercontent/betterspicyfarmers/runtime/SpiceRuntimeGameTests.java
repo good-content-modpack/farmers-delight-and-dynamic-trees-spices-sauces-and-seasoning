@@ -64,7 +64,7 @@ public final class SpiceRuntimeGameTests {
         withPlayer(h, fixture -> {
             var p = fixture.player;
             ItemStack bread = new ItemStack(Items.BREAD, 2);
-            SeasoningNbt.write(bread, new SeasoningDose(Map.of("hot_chilli_sauce", 250)));
+            SeasoningNbt.write(bread, com.bettercontent.betterspicyfarmers.sauce.NativeSauces.dose("hot_chilli_sauce", 250));
             near(h, SpiceApi.resolveUnits(p, bread), 4, "Native API resolves concentrated completed-serving dose");
             use(fixture, bread, () -> {
                 near(h, p.getHealth(), 12, "Four units cost eight HP, not sixteen or stack-count multiplied");

@@ -1,11 +1,14 @@
 {
   "emi.category.better_spicy_farmers.seasoning": "Saucing — Crafting Grid",
-  "emi.category.better_spicy_farmers.spout_seasoning": "Saucing — Create Spout",
-  "better_spicy_farmers.emi.dose": "Adds 50 mB to one food",
-  "better_spicy_farmers.emi.capacity": "Maximum: 250 mB per food",
-  "better_spicy_farmers.emi.example": "First-dose example; mixes allowed",
-  "better_spicy_farmers.emi.grid": "Use the 2×2 or 3×3 grid",
-  "better_spicy_farmers.emi.spout": "Place food under a Create spout",
-  "better_spicy_farmers.emi.fluid_dose": "Consumes exactly 50 mB. Existing seasoning and food data are preserved; a full food cannot accept another dose.",
-  "better_spicy_farmers.emi.bottle_dose": "Consumes 50 mB, not the whole bottle. Hover the remainder to inspect the retained sauce. The last dose returns a glass bottle. Existing food data and seasoning are preserved."
+  "emi.category.better_spicy_farmers.sauce_making": "Bottled Sauce Making",
+  "better_spicy_farmers.emi.bottle_dose": "50 mB; partial or glass at right",
+  "better_spicy_farmers.emi.capacity": "Food cap: 5 splashes",
+  "better_spicy_farmers.emi.grid": "Craft in 2×2 or 3×3 grid",
+  "better_spicy_farmers.emi.batch_water": "1,000 mB plain water; 4 glass",
+  "better_spicy_farmers.emi.batch_kettle": "Kettle: hold Stir 20t",
+  "better_spicy_farmers.emi.batch_heat": "Heat 1,200t → 4 full bottles",
+  "better_spicy_farmers.emi.batch_maker": "Maker: heat + rear shaft",
+  "better_spicy_farmers.emi.batch_ghost": "16+ RPM; set ghost counts",
+  "better_spicy_farmers.emi.saucer": "Saucer: set 1–5 splashes",
+  "better_spicy_farmers.emi.saucer_power": "16+ RPM; glass output"
 }

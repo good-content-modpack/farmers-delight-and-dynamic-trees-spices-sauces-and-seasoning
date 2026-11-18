@@ -15,11 +15,20 @@ sourceSets {
         compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
         runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
     }
+    noCreateFixture {
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+    }
 }
 
 def attemptId = providers.gradleProperty('nativeAttemptId').orElse(UUID.randomUUID().toString()).get()
 if (UUID.fromString(attemptId).toString() != attemptId) throw new GradleException('Noncanonical attempt UUID')
 def nativeRun = layout.buildDirectory.dir("native/${attemptId}")
+def noCreateRun = layout.buildDirectory.dir("no-create/${attemptId}")
+def lifecycleRun = layout.buildDirectory.dir("native-lifecycle/${attemptId}")
+def isolatedClientRun = layout.buildDirectory.dir("native-client/${attemptId}")
+def omitCreateRuntime = providers.gradleProperty('omitCreateRuntime').map { it == 'true' }.getOrElse(false)
+def lifecyclePhase = providers.gradleProperty('lifecyclePhase').orNull
 
 minecraft {
     mappings channel: 'official', version: '1.20.1'
@@ -32,15 +41,32 @@ minecraft {
             mods { better_spicy_farmers { source sourceSets.main } }
         }
         client { workingDirectory project.file('run/client') }
-        server { workingDirectory project.file('run/server'); args '--nogui' }
+        server {
+            workingDirectory lifecyclePhase == null ? project.file('run/server') : lifecycleRun.get().asFile
+            if (lifecyclePhase != null) {
+                if (!(lifecyclePhase in ['prepare','resume'])) throw new GradleException('Invalid lifecycle phase')
+                property 'better_spicy_farmers.kettle.lifecycle.attempt', attemptId
+                property 'better_spicy_farmers.kettle.lifecycle.phase', lifecyclePhase
+                property 'better_spicy_farmers.kettle.lifecycle.receipts',
+                        new File(lifecycleRun.get().asFile,'receipts').absolutePath
+                mods { better_spicy_farmers { source sourceSets.nativeFixture } }
+            }
+            args '--nogui'
+        }
         gameTestServer {
-            workingDirectory nativeRun.get().asFile
+            def selectedFixtureRun = omitCreateRuntime ? noCreateRun : nativeRun
+            workingDirectory selectedFixtureRun.get().asFile
             jvmArgs '-Xmx2G', '-XX:ActiveProcessorCount=2', '-Djava.io.tmpdir=/home/dev/.tmp'
             property 'forge.enabledGameTestNamespaces', 'better_spicy_farmers'
             property 'forge.enableGameTest', 'true'
             property 'forge.gameTestServer', 'true'
-            mods { better_spicy_farmers { source sourceSets.nativeFixture } }
+            mods { better_spicy_farmers { source omitCreateRuntime ? sourceSets.noCreateFixture : sourceSets.nativeFixture } }
             args '--nogui'
+        }
+        sauceClient {
+            parent minecraft.runs.client
+            workingDirectory isolatedClientRun.get().asFile
+            jvmArgs '-Xmx2G', '-XX:ActiveProcessorCount=2', '-Djava.io.tmpdir=/home/dev/.tmp'
         }
     }
 }
@@ -62,6 +88,23 @@ if (!kaleidoscopeSnapshot.isFile()) {
 } else if (!java.util.Arrays.equals(kaleidoscopeSnapshot.bytes, kaleidoscopeBytes))
     throw new GradleException("Corrupted immutable KC snapshot: ${kaleidoscopeSnapshot}")
 def kaleidoscopeDependency = "bettercontent.kc.local:kaleidoscope-cookery:${kaleidoscopeHash}"
+// Compile against source-built optional Physiology API, never bundle its classes.
+// This reviewed manifest binds source and API bytes together; a provider rebuild
+// requires a new manifest/review rather than silently substituting stale classes.
+def physiologyRoot = file('../better-survival-physiology')
+def physiologyManifest = file('docs/physiology-source-api-manifest.sha256')
+def hashBytes = { bytes -> java.security.MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString() }
+if (!physiologyManifest.isFile() || hashBytes(physiologyManifest.bytes) != 'd76005b0cadb23b4e1be5450e1f69266d737edaa22fb74d3d2fc01628b891708')
+    throw new GradleException('Missing/unreviewed source-built Physiology API manifest')
+physiologyManifest.eachLine { line ->
+    if (line && !line.startsWith('#')) {
+        def parts = line.trim().split(/\s+/, 2)
+        def input = new File(physiologyRoot, parts[1])
+        if (!input.isFile() || hashBytes(input.bytes) != parts[0])
+            throw new GradleException("Source-built Physiology API changed without review: ${input}")
+    }
+}
+def physiologyClasses = file('../better-survival-physiology/build/classes/java/main')
 
 repositories {
     flatDir { dirs kaleidoscopeDirectory; content { includeGroup('bettercontent.kc.local') } }
@@ -76,7 +119,11 @@ repositories {
 dependencies {
     minecraft 'net.minecraftforge:forge:1.20.1-47.4.22'
     compileOnly fg.deobf(kaleidoscopeDependency)
+    compileOnly files(physiologyClasses)
     compileOnly fg.deobf('curse.maven:emi-580555:8081375')
+    // Disposable production-client EMI inspection only; never a required or bundled Sauce dependency.
+    if (providers.gradleProperty('includeEmiRuntime').orElse('false').get().toBoolean())
+        runtimeOnly fg.deobf('curse.maven:emi-580555:8081375')
     // Exact accepted-pack CurseForge artifacts, not nominally-equal substitute bytes.
     implementation fg.deobf('curse.maven:farmers-delight-398521:8007609')
     implementation fg.deobf('curse.maven:dynamic-trees-252818:7502488')
@@ -86,13 +133,15 @@ dependencies {
     compileOnly fg.deobf('curse.maven:diet-443570:4813904')
     runtimeOnly fg.deobf('curse.maven:diet-443570:4813904')
     compileOnly fg.deobf('curse.maven:create-328085:7178761')
-    runtimeOnly fg.deobf('curse.maven:create-328085:7178761')
+    if (!omitCreateRuntime) runtimeOnly fg.deobf('curse.maven:create-328085:7178761')
     compileOnly fg.deobf('net.createmod.ponder:Ponder-Forge-1.20.1:1.0.92')
-    runtimeOnly fg.deobf('net.createmod.ponder:Ponder-Forge-1.20.1:1.0.92')
+    if (!omitCreateRuntime) runtimeOnly fg.deobf('net.createmod.ponder:Ponder-Forge-1.20.1:1.0.92')
     // Actual pack Patchouli avoids DT's malformed optional-recipe fallback in native fixtures.
     nativeFixtureRuntimeOnly fg.deobf('curse.maven:patchouli-306770:7731017')
+    noCreateFixtureRuntimeOnly fg.deobf('curse.maven:patchouli-306770:7731017')
     compileOnly fg.deobf('dev.engine-room.flywheel:flywheel-forge-1.20.1:1.0.5')
     compileOnly fg.deobf('com.tterrag.registrate:Registrate:MC1.20-1.3.3')
+    compileOnly 'io.github.llamalad7:mixinextras-common:0.5.0' // Forge runtime supplies the injector; never ship a copy.
     annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
     testImplementation 'org.junit.jupiter:junit-jupiter-params:5.10.2'
@@ -141,9 +190,9 @@ processResources {
 }
 
 tasks.register('prepareNativeFixture') {
-    dependsOn tasks.named('nativeFixtureClasses')
+    dependsOn tasks.named(omitCreateRuntime ? 'noCreateFixtureClasses' : 'nativeFixtureClasses')
     doLast {
-        def directory = nativeRun.get().asFile
+        def directory = (omitCreateRuntime ? noCreateRun : nativeRun).get().asFile
         if (directory.exists()) throw new GradleException("Native attempt already exists: ${directory}")
         directory.mkdirs()
         // EULA acceptance is supplied explicitly for new owned disposable fixtures only.
@@ -156,6 +205,26 @@ tasks.register('prepareNativeFixture') {
 }
 tasks.matching { it.name.startsWith('prepareRunGameTestServer') }.configureEach {
     dependsOn tasks.named('prepareNativeFixture')
+}
+tasks.register('prepareLifecycleFixture') {
+    dependsOn tasks.named('nativeFixtureClasses')
+    doLast {
+        if (lifecyclePhase == null) throw new GradleException('Explicit -PlifecyclePhase=prepare|resume required')
+        if (!providers.gradleProperty('acceptFixtureEula').map { it == 'true' }.getOrElse(false))
+            throw new GradleException('Explicit scoped disposable lifecycle EULA acceptance required')
+        def directory = lifecycleRun.get().asFile
+        def receipts = new File(directory,'receipts')
+        if (lifecyclePhase == 'prepare') {
+            if (directory.exists()) throw new GradleException("Lifecycle attempt already exists: ${directory}")
+            directory.mkdirs(); receipts.mkdirs()
+            new File(directory,'eula.txt').text = 'eula=true\n'
+            new File(directory,'server.properties').text = 'level-name=world\nonline-mode=false\nserver-ip=127.0.0.1\nserver-port=0\n'
+        } else if (!new File(receipts,'prepare.raw.json').isFile() || !new File(directory,'world').isDirectory())
+            throw new GradleException('Resume requires same owned world and completed prepare receipt')
+    }
+}
+if (lifecyclePhase != null) tasks.matching { it.name == 'prepareRunServer' }.configureEach {
+    dependsOn tasks.named('prepareLifecycleFixture')
 }
 
 tasks.register('verifyFast') {

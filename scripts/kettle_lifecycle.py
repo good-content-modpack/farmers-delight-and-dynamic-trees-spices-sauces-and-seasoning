@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Non-launching kettle lifecycle plan/receipt validator. No subprocess execution.
+"""Non-launching native bottle-kettle two-process receipt validator.
 
-Synthetic unit tests qualify this protocol logic only. Actual native producer,
-launcher contract and root-run two-JVM evidence are still required.
+A synthetic positive only verifies this protocol. Source/actual process closure and
+file hashes require independent root attestation, never this producer's self-report.
 """
 from __future__ import annotations
 import argparse
@@ -16,80 +16,93 @@ class ProtocolError(ValueError):
     pass
 
 
-def require(condition: bool, message: str) -> None:
+def require(condition: bool, reason: str) -> None:
     if not condition:
-        raise ProtocolError(message)
+        raise ProtocolError(reason)
 
 
 def canonical_uuid(value: str) -> str:
-    require(isinstance(value, str) and str(UUID(value)) == value, "noncanonical UUID")
+    require(isinstance(value,str) and str(UUID(value)) == value, "noncanonical UUID")
     return value
 
 
 def plan(work_root: Path, attempt: str) -> dict:
     attempt = canonical_uuid(attempt)
     root = work_root.expanduser().resolve()
-    require(root.is_relative_to(Path('/home/dev')), "work root must be under /home/dev")
+    require(root.is_relative_to(Path('/home/dev')), "work root outside /home/dev")
     directory = root / attempt
-    require(not directory.exists(), "fresh UUID directory already exists")
+    require(not directory.exists(), "attempt already exists")
     return {"proposalOnly": True, "canLaunch": False, "attempt": attempt,
-            "world": str(directory / "world"), "receipts": str(directory / "receipts"),
-            "phases": ["prepare", "resume"],
-            "pending": ["root launcher approval", "native producer implementation", "explicit fresh-world EULA scope", "actual two-JVM execution"]}
+            "world": str(directory/"world"), "receipts": str(directory/"receipts"),
+            "phases": ["prepare","resume"],
+            "pending": ["root binds reviewed source/dependency hashes", "explicit scoped EULA acceptance",
+                        "real two-JVM execution and independent process/region verification"]}
 
 
 def integer(value: object, low: int, high: int) -> bool:
     return type(value) is int and low <= value <= high
 
 
-def checkpoint(snapshot: dict) -> None:
-    require(set(snapshot) == {"progress", "active", "ingredients", "input", "output"}, "checkpoint schema mismatch")
-    require(integer(snapshot["progress"], 1, 1199), "checkpoint must be incomplete actual progress")
-    require(snapshot["active"] == "chilli_sauce", "unexpected active recipe")
-    require(snapshot["input"] == {"fluid": "minecraft:water", "mb": 1000}, "checkpoint water not intact")
-    require(snapshot["output"] == {"fluid": "minecraft:empty", "mb": 0}, "checkpoint output not empty")
-    ingredients = snapshot["ingredients"]
-    require(isinstance(ingredients, list) and len(ingredients) == 1, "unexpected checkpoint inventory")
-    require(ingredients[0].get("item") == "better_spicy_farmers:chilli" and ingredients[0].get("count") == 4, "checkpoint exact ingredient costs")
-    require(isinstance(ingredients[0].get("nbt"), str), "full ingredient NBT missing")
+def checkpoint(value: dict) -> None:
+    require(isinstance(value,dict) and {"batch","progress","waterMb","reservedRoots","reservedBottles",
+            "reservedWaterMb","inputBottles","outputCount","outputDoses","output"} == set(value),
+            "checkpoint shape")
+    require(integer(value["progress"],1,1199) and value["batch"] != "none", "incomplete paid batch required")
+    require(isinstance(value["batch"],str) and len(value["batch"]) < 32000, "bounded full batch NBT")
+    require(value["waterMb"] == value["inputBottles"] == value["outputCount"] == value["outputDoses"] == 0,
+            "physical inventory already paid/output not yet produced")
+    require(value["reservedRoots"] == value["reservedBottles"] == 4 and value["reservedWaterMb"] == 1000,
+            "exact four roots/four bottles/1000 water escrow")
+    require(isinstance(value["output"],str), "output item NBT missing")
 
 
 def validate(prepare: dict, resume: dict) -> dict:
-    require(prepare.get("schema") == resume.get("schema") == "native_kettle_lifecycle_v1", "unsupported receipt schema")
+    require(prepare.get("schema") == resume.get("schema") == "native_bottle_kettle_lifecycle_v2", "wrong schema")
     attempt = canonical_uuid(prepare.get("attempt"))
-    require(resume.get("attempt") == attempt, "attempt mismatch")
+    require(resume.get("attempt") == attempt, "attempt changed")
     world = canonical_uuid(prepare.get("worldUuid"))
-    require(resume.get("worldUuid") == world, "world identity mismatch")
-    require(prepare.get("phase") == "prepare" and resume.get("phase") == "resume", "wrong lifetimes")
-    require(integer(prepare.get("pid"), 1, 2**31-1) and integer(resume.get("pid"), 1, 2**31-1) and prepare["pid"] != resume["pid"], "two distinct actual JVMs required")
-    for receipt in (prepare, resume):
-        require(all(integer(receipt.get(key), 0, 0) for key in ("directTickCalls", "directLoadCalls", "progressWrites")), "synthetic tick/load/progress injection")
-        require(receipt.get("sourceInputsStable") is True, "source/dependency identity unstable")
-    require(prepare.get("ownedTicketReleased") is True and integer(prepare.get("targetChunkUnloadEvents"), 1, 1000), "actual target chunk unload not observed")
-    require(prepare.get("getChunkNowNull") is True and prepare.get("oldCapabilitiesInvalid") is True and prepare.get("newBlockEntityIdentity") is True, "chunk remained loaded or old block entity reused")
-    require(prepare.get("unloadSnapshot") == prepare.get("reloadBeforeTick"), "unload/reload changed native resources")
-    checkpoint(prepare.get("unloadSnapshot", {}))
-    saved = prepare.get("shutdownCheckpoint", {})
-    checkpoint(saved)
-    require(prepare.get("nativeSaveCompleted") is True and isinstance(prepare.get("closedRegionSha256"), str) and re.fullmatch(r"[0-9a-f]{64}", prepare["closedRegionSha256"]), "actual closed-world save receipt missing")
-    require(resume.get("beforeFirstProcessingTick") is True and resume.get("before") == saved, "restart not exact before-first-tick native restoration")
-    remaining = 1200 - saved["progress"]
-    require(resume.get("heatTicksUntilCommit") == remaining, "remaining native processing duration changed")
-    require(resume.get("earlyResourceMutation") is False and resume.get("commits") == 1, "early/duplicate commit")
-    require(integer(resume.get("stableTicks"), 40, 10000), "forty stable native ticks required")
-    require(resume.get("final") == {"ingredients": [], "input": {"fluid": "minecraft:empty", "mb": 0}, "output": {"fluid": "better_spicy_farmers:chilli_sauce", "mb": 1000}}, "final native resource conservation failed")
-    require(resume.get("remainingOwnedProcesses") == [], "owned lifecycle process remains")
-    return {"protocolAccepted": True, "attempt": attempt, "nativeAcceptanceRequiresRootProducerAndEvidenceReview": True}
+    require(resume.get("worldUuid") == world and resume.get("worldPath") == prepare.get("worldPath"), "world changed")
+    require(prepare.get("phase") == "prepare" and resume.get("phase") == "resume", "wrong phases")
+    require(integer(prepare.get("pid"),1,2**31-1) and integer(resume.get("pid"),1,2**31-1)
+            and prepare["pid"] != resume["pid"], "two actual distinct JVMs required")
+    for receipt in (prepare,resume):
+        require(receipt.get("directTickCalls") == receipt.get("directLoadCalls") == 0, "manual tick/load injections")
+        require(receipt.get("nativeSaveCompleted") is True and receipt.get("serverStoppedEventObserved") is True,
+                "native save and normal stop required")
+        require(isinstance(receipt.get("closedRegionSha256"),str)
+                and re.fullmatch(r"[0-9a-f]{64}",receipt["closedRegionSha256"]), "closed native region hash missing")
+        require(receipt.get("sourceInputsStable") is True, "root source provenance missing")
+    require(integer(prepare.get("actualUnloadEvents"),1,1000) and prepare.get("getChunkNowNull") is True
+            and prepare.get("newBlockEntityIdentity") is True, "ordinary chunk unload/reload not observed")
+    require(prepare.get("unloadSnapshot") == prepare.get("reloadBeforeTick"), "unload changed paid batch")
+    checkpoint(prepare.get("unloadSnapshot")); checkpoint(prepare.get("shutdownCheckpoint"))
+    require(prepare["shutdownCheckpoint"]["progress"] > prepare["unloadSnapshot"]["progress"], "reheat absent")
+    require(resume.get("beforeFirstProcessingTick") is True
+            and resume.get("before") == prepare["shutdownCheckpoint"], "real restart changed batch")
+    final=resume.get("final",{})
+    require(final.get("batch") == "none" and final.get("progress") == 1200
+            and final.get("waterMb") == final.get("reservedRoots") == final.get("reservedBottles")
+            == final.get("reservedWaterMb") == final.get("inputBottles") == 0
+            and final.get("outputCount") == 4 and final.get("outputDoses") == 5,
+            "four full item bottles not conserved")
+    require(resume.get("remainingHeatedTicks") == 1200-prepare["shutdownCheckpoint"]["progress"],
+            "work not resumed at exact elapsed checkpoint")
+    require(resume.get("commits") == 1 and integer(resume.get("stableTicks"),40,10000), "duplicate/early commit")
+    require(resume.get("remainingOwnedProcesses") == [], "owned JVM still alive")
+    return {"protocolAccepted":True,"attempt":attempt,
+            "nativeAcceptanceRequiresRootProducerAndEvidenceReview":True}
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    sub = parser.add_subparsers(dest="command", required=True)
-    proposal = sub.add_parser("plan"); proposal.add_argument("--work-root", type=Path, required=True); proposal.add_argument("--attempt", required=True)
-    check = sub.add_parser("validate"); check.add_argument("prepare", type=Path); check.add_argument("resume", type=Path)
-    args = parser.parse_args()
-    result = plan(args.work_root, args.attempt) if args.command == "plan" else validate(json.loads(args.prepare.read_text()), json.loads(args.resume.read_text()))
-    print(json.dumps(result, indent=2, sort_keys=True))
+    parser=argparse.ArgumentParser(description=__doc__)
+    sub=parser.add_subparsers(dest="command",required=True)
+    proposal=sub.add_parser("plan"); proposal.add_argument("--work-root",type=Path,required=True)
+    proposal.add_argument("--attempt",required=True)
+    check=sub.add_parser("validate"); check.add_argument("prepare",type=Path); check.add_argument("resume",type=Path)
+    args=parser.parse_args()
+    result=plan(args.work_root,args.attempt) if args.command=="plan" else validate(
+            json.loads(args.prepare.read_text()),json.loads(args.resume.read_text()))
+    print(json.dumps(result,indent=2,sort_keys=True))
 
 
 if __name__ == "__main__":

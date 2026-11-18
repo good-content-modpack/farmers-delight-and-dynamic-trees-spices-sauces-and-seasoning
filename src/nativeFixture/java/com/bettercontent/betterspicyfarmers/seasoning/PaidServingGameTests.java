@@ -185,7 +185,7 @@ public final class PaidServingGameTests {
         }
         BlockPos place(Block food,int mb,BlockPos local) {
             BlockPos pos=helper.absolutePos(local); helper.getLevel().setBlock(pos.below(),Blocks.STONE.defaultBlockState(),3);
-            ItemStack item=new ItemStack(food.asItem()); SeasoningNbt.write(item,new SeasoningDose(Map.of(SAUCE,mb))); player.setItemInHand(InteractionHand.MAIN_HAND,item);
+            ItemStack item=new ItemStack(food.asItem()); SeasoningNbt.write(item,com.bettercontent.betterspicyfarmers.sauce.NativeSauces.dose(SAUCE,mb)); player.setItemInHand(InteractionHand.MAIN_HAND,item);
             helper.assertTrue(click(pos.below()).consumesAction(),"actual survival BlockItem placement accepted");
             helper.assertTrue(helper.getLevel().getBlockState(pos).is(food) && player.getMainHandItem().isEmpty(),"one physical whole food paid for native placement");
             player.setItemInHand(InteractionHand.MAIN_HAND,ItemStack.EMPTY); ledger(helper,pos,PlacedFoodAdapters.remaining(helper.getLevel().getBlockState(pos)),mb); return pos;

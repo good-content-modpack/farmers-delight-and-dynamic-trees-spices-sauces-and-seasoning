@@ -1,176 +1,216 @@
 package com.bettercontent.betterspicyfarmers.kettle;
 
 import com.bettercontent.betterspicyfarmers.api.SpiceCatalog;
-import com.bettercontent.betterspicyfarmers.sauce.SauceContent;
+import com.bettercontent.betterspicyfarmers.sauce.SauceBottleItem;
 import com.bettercontent.betterspicyfarmers.sauce.SauceComposition;
-import java.util.*;
-import net.minecraft.core.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.tags.TagKey;
-import net.minecraft.core.registries.Registries;
-import net.minecraft.world.*;
-import net.minecraft.world.entity.player.*;
-import net.minecraft.world.inventory.*;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerData;
+import net.minecraft.world.MenuProvider;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.material.Fluids;
-import net.minecraftforge.common.capabilities.*;
-import net.minecraftforge.common.util.LazyOptional;
-import net.minecraftforge.fluids.*;
-import net.minecraftforge.fluids.capability.*;
+import net.minecraftforge.fluids.FluidStack;
+import net.minecraftforge.fluids.capability.IFluidHandler;
 import net.minecraftforge.fluids.capability.templates.FluidTank;
-import net.minecraftforge.items.*;
+import net.minecraftforge.items.ItemStackHandler;
 import net.minecraftforge.registries.ForgeRegistries;
 
+/** Player-operated, escrowed batch. Manual slots and water have NO external capability. */
 public final class KettleBlockEntity extends BlockEntity implements MenuProvider {
-    private static final TagKey<Block> HEAT = TagKey.create(Registries.BLOCK,new ResourceLocation("farmersdelight","heat_sources"));
-    public final ItemStackHandler ingredients = new ItemStackHandler(6) {
-        @Override protected void onContentsChanged(int slot) { progress = 0; setChanged(); }
+    public final ItemStackHandler inventory = new ItemStackHandler(8) {
+        @Override protected void onContentsChanged(int slot) { setChanged(); }
         @Override public boolean isItemValid(int slot, ItemStack stack) {
-            ResourceLocation id=ForgeRegistries.ITEMS.getKey(stack.getItem());
-            return id!=null && SpiceCatalog.preparations().containsKey(id.toString());
+            if (slot < 6) return ingredient(stack);
+            return slot == 6 && stack.is(Items.GLASS_BOTTLE) && !stack.hasTag();
+        }
+        @Override public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
+            return slot == 7 ? stack : super.insertItem(slot, stack, simulate);
         }
     };
-    public final FluidTank input = new FluidTank(1000, f -> f.getFluid() == Fluids.WATER && !f.hasTag()) {
-        @Override protected void onContentsChanged() { if (getFluidAmount() < 1000) progress = 0; setChanged(); }
-    };
-    public final FluidTank output = new FluidTank(1000, SauceContent::valid) {
+    public final FluidTank water = new FluidTank(1000, f -> f.getFluid() == Fluids.WATER && !f.hasTag()) {
         @Override protected void onContentsChanged() { setChanged(); }
     };
-    private int progress;
-    private String active = "";
-    private List<KettleBatch.SlotInput> cachedInputs;
-    private Map<String,SpiceCatalog.IngredientEquivalent> cachedProfiles;
-    private Map<String,Double> cachedPotencies;
-    private PreparedBatch cachedBatch;
-    private boolean planningLimitExceeded;
-    private static final org.slf4j.Logger LOGGER=com.mojang.logging.LogUtils.getLogger();
-    public boolean planningLimitExceeded() { return planningLimitExceeded; }
-    private LazyOptional<IItemHandler> itemCap = LazyOptional.of(() -> ingredients);
-    private LazyOptional<IFluidHandler> inputCap = LazyOptional.of(() -> new Port(true));
-    private LazyOptional<IFluidHandler> outputCap = LazyOptional.of(() -> new Port(false));
+    private ReservedSauceBatch batch;
+    private CompoundTag corruptBatch;
+    private int stirTicks;
+    private long lastHeartbeat = Long.MIN_VALUE;
+    private int actor = -1;
+    private Player holdingPlayer;
     public final ContainerData data = new ContainerData() {
-        public int get(int i) {
-            PreparedBatch preview = i >= 3 ? recipe() : null;
-            return switch(i) {
-                case 0 -> progress; case 1 -> input.getFluidAmount(); case 2 -> output.getFluidAmount();
-                case 3 -> preview == null ? 0 : preview.consumption().counts().stream().mapToInt(Integer::intValue).sum();
-                case 4 -> preview == null ? 0 : (int)Math.min(32767,Math.round(preview.composition().unitsPerMb() * 50_000));
-                default -> 0;
-            };
-        }
-        public void set(int i,int value) { if(i==0) progress=value; }
-        public int getCount() { return 5; }
+        @Override public int get(int i) { return switch (i) {
+            case 0 -> batch == null ? 0 : batch.progress(); case 1 -> water.getFluidAmount();
+            case 2 -> inventory.getStackInSlot(7).getCount(); case 3 -> stirTicks;
+            case 4 -> corruptBatch != null ? 5 : batch != null && batch.finished() ? 4
+                    : batch != null && !heated() ? 3 : batch != null ? 2 : canStart() ? 1 : 0;
+            default -> 0;
+        }; }
+        @Override public void set(int i, int value) { /* server-authoritative */ }
+        @Override public int getCount() { return 5; }
     };
-    public KettleBlockEntity(BlockPos pos, BlockState state) { super(KettleContent.ENTITY.get(),pos,state); }
-    private List<KettleBatch.SlotInput> slotInputs(Map<String,SpiceCatalog.IngredientEquivalent> profiles) {
-        List<KettleBatch.SlotInput> result=new ArrayList<>();
-        for(int i=0;i<6;i++) {
-            ItemStack stack=ingredients.getStackInSlot(i);
-            if(stack.isEmpty()) { result.add(new KettleBatch.SlotInput("!empty",1,0)); continue; }
-            ResourceLocation id=ForgeRegistries.ITEMS.getKey(stack.getItem());
-            var profile=id==null?null:profiles.get(id.toString());
-            if(profile==null || stack.getCount()>64) result.add(new KettleBatch.SlotInput("!invalid",1,1));
-            else result.add(new KettleBatch.SlotInput(profile.rootId(),profile.rootEquivalents(),stack.getCount()));
-        }
-        return result;
+    public KettleBlockEntity(BlockPos pos, BlockState state) { super(KettleContent.ENTITY.get(), pos, state); }
+    public static boolean ingredient(ItemStack stack) {
+        if (stack.isEmpty() || stack.hasTag()) return false;
+        ResourceLocation id = ForgeRegistries.ITEMS.getKey(stack.getItem());
+        return id != null && SpiceCatalog.preparations().containsKey(id.toString());
     }
-    private record PreparedBatch(KettleBatch.Consumption consumption,SauceComposition composition) {}
-    private PreparedBatch recipe() {
-        Map<String,SpiceCatalog.IngredientEquivalent> profiles=SpiceCatalog.preparations();
-        List<KettleBatch.SlotInput> slots=slotInputs(profiles);
-        Map<String,Double> potencies = SpiceCatalog.roots();
-        if(profiles==cachedProfiles && potencies==cachedPotencies && slots.equals(cachedInputs)) return cachedBatch;
-        // There is no preferred named-recipe subset. Every supplied, recognized item
-        // belongs to this batch; a surplus of the same root is not left behind.
-        cachedProfiles=profiles; cachedPotencies=potencies; cachedInputs=List.copyOf(slots); cachedBatch=null;
-        planningLimitExceeded=false;
-        if (slots.stream().noneMatch(s -> s.count()>0) ||
-                slots.stream().filter(s -> s.count()>0).anyMatch(s -> !potencies.containsKey(s.root()))) return null;
-        try {
-            List<Integer> all=slots.stream().map(KettleBatch.SlotInput::count).toList();
-            cachedBatch=new PreparedBatch(new KettleBatch.Consumption(all),SauceComposition.of(slots,all,potencies));
-        } catch(IllegalArgumentException | ArithmeticException invalid) {
-            LOGGER.warn("Kettle at {} rejects unrepresentable mixture: {}",worldPosition,invalid.getMessage());
-        }
-        return cachedBatch;
+    public static boolean heated(Level level, BlockPos pos) {
+        BlockState below = level.getBlockState(pos.below());
+        return below.is(Blocks.MAGMA_BLOCK) || below.is(Blocks.LAVA)
+                || (below.is(Blocks.CAMPFIRE) || below.is(Blocks.SOUL_CAMPFIRE))
+                && below.hasProperty(BlockStateProperties.LIT) && below.getValue(BlockStateProperties.LIT);
     }
-    public static void tick(Level level, BlockPos pos, BlockState state, KettleBlockEntity kettle) {
-        if(level.isClientSide) return;
-        var batch=kettle.recipe();
-        if(batch==null || kettle.input.getFluidAmount()!=1000) {
-            if(kettle.progress!=0 || !kettle.active.isEmpty()) { kettle.progress=0; kettle.active=""; kettle.setChanged(); }
+    private boolean heated() { return level != null && heated(level, worldPosition); }
+    private SauceComposition preview() {
+        List<KettleBatch.SlotInput> slots = new ArrayList<>();
+        boolean any = false;
+        for (int i = 0; i < 6; i++) {
+            ItemStack stack = inventory.getStackInSlot(i);
+            if (stack.isEmpty()) { slots.add(new KettleBatch.SlotInput("!empty", 1, 0)); continue; }
+            if (!ingredient(stack)) return null;
+            ResourceLocation id = ForgeRegistries.ITEMS.getKey(stack.getItem());
+            var equivalent = SpiceCatalog.preparations().get(id.toString());
+            slots.add(new KettleBatch.SlotInput(equivalent.rootId(), equivalent.rootEquivalents(), stack.getCount()));
+            any = true;
+        }
+        if (!any) return null;
+        try { return SauceComposition.of(slots, slots.stream().map(KettleBatch.SlotInput::count).toList(), SpiceCatalog.roots()); }
+        catch (RuntimeException invalid) { return null; }
+    }
+    private boolean roomFor(ItemStack products) {
+        ItemStack output = inventory.getStackInSlot(7);
+        return output.isEmpty() || ItemStack.isSameItemSameTags(output, products)
+                && output.getCount() <= Math.min(output.getMaxStackSize(), inventory.getSlotLimit(7)) - products.getCount();
+    }
+    public boolean canStart() {
+        SauceComposition composition = preview();
+        return corruptBatch == null && batch == null && composition != null && water.getFluidAmount() == 1000
+                && water.getFluid().getFluid() == Fluids.WATER && !water.getFluid().hasTag()
+                && inventory.getStackInSlot(6).is(Items.GLASS_BOTTLE)
+                && inventory.getStackInSlot(6).getCount() >= 4
+                && roomFor(SauceBottleItem.full(composition, 4));
+    }
+    /** Press/heartbeat/release never advances progress; only actual server ticks can complete the hold. */
+    public void stir(Player player, int action) {
+        if (level == null || level.isClientSide || !(player.containerMenu instanceof KettleMenu menu)
+                || menu.kettle() != this || !menu.stillValid(player) || player.isSpectator()) return;
+        if (action == 2) {
+            if (actor == player.getId()) clearHold();
             return;
         }
-        if(!batch.composition().identity().equals(kettle.active)) {
-            kettle.active=batch.composition().identity(); kettle.progress=0; kettle.setChanged();
-        }
-        BlockState heat=level.getBlockState(pos.below());
-        boolean heated=heat.is(HEAT) && (!heat.hasProperty(BlockStateProperties.LIT) || heat.getValue(BlockStateProperties.LIT));
-        int next=KettleBatch.advance(kettle.progress,heated,true);
-        if(next!=kettle.progress) { kettle.progress=next; kettle.setChanged(); }
-        if(kettle.progress<1200 || kettle.input.getFluidAmount()!=1000 || !kettle.output.isEmpty()) return;
-        // All eligibility is re-evaluated on this server tick. No callbacks external to
-        // this entity run between preflight and commit; resources consume exactly once.
-        // All newly produced batches use the tagged carrier: a named vanilla bucket
-        // cannot retain production-time potency, even for a fixed named recipe.
-        FluidStack product=SauceContent.mixed(batch.composition(),1000);
-        if(kettle.output.fill(product,IFluidHandler.FluidAction.SIMULATE)!=1000) return;
-        for(int slot=0;slot<6;slot++) {
-            int count=batch.consumption().counts().get(slot);
-            if(count>0) kettle.ingredients.extractItem(slot,count,false);
-        }
-        kettle.input.drain(1000,IFluidHandler.FluidAction.EXECUTE);
-        kettle.output.fill(product,IFluidHandler.FluidAction.EXECUTE);
-        kettle.progress=0; kettle.setChanged();
+        if (!canStart() || action < 0 || action > 1) { clearHold(); return; }
+        if (action == 0) {
+            if (actor != -1 && actor != player.getId()) return;
+            if (actor == -1) { actor = player.getId(); holdingPlayer = player; stirTicks = 0; }
+        } else if (actor != player.getId()) return;
+        lastHeartbeat = level.getGameTime(); setChanged();
     }
-    /** Called once by block replacement, not on chunk unload. Clear before spawning. */
+    private void clearHold() { actor = -1; holdingPlayer = null; stirTicks = 0; lastHeartbeat = Long.MIN_VALUE; setChanged(); }
+    public boolean reserve() {
+        if (!canStart()) return false;
+        SauceComposition composition = preview();
+        List<ItemStack> reserved = new ArrayList<>();
+        for (int i = 0; i < 6; i++) reserved.add(inventory.getStackInSlot(i).copy());
+        ReservedSauceBatch paid = new ReservedSauceBatch(reserved, new ItemStack(Items.GLASS_BOTTLE, 4),
+                1000, composition, 0, false);
+        // No external capabilities exist, so there is no intervening handler callback between preflight and commit.
+        for (int i = 0; i < 6; i++) inventory.setStackInSlot(i, ItemStack.EMPTY);
+        ItemStack bottles = inventory.getStackInSlot(6).copy(); bottles.shrink(4);
+        inventory.setStackInSlot(6, bottles);
+        water.drain(1000, IFluidHandler.FluidAction.EXECUTE);
+        batch = paid; setChanged(); return true;
+    }
+    public static void tick(Level level, BlockPos pos, BlockState state, KettleBlockEntity kettle) {
+        if (level.isClientSide) return;
+        if (kettle.actor != -1) {
+            var player = kettle.holdingPlayer;
+            if (player == null || player.getId() != kettle.actor || !(player.containerMenu instanceof KettleMenu menu)
+                    || menu.kettle() != kettle || !menu.stillValid(player) || player.isSpectator()
+                    || level.getGameTime() - kettle.lastHeartbeat > 3 || !kettle.canStart()) kettle.clearHold();
+            else if (++kettle.stirTicks >= 20) { kettle.reserve(); kettle.clearHold(); }
+            else kettle.setChanged();
+        }
+        if (kettle.corruptBatch != null || kettle.batch == null) { kettle.updateVisual(); return; }
+        if (!kettle.batch.finished() && heated(level, pos)) { kettle.batch = kettle.batch.advance(1); kettle.setChanged(); }
+        if (kettle.batch.finished() && kettle.roomFor(kettle.batch.products())) {
+            ItemStack products = kettle.batch.products();
+            ItemStack output = kettle.inventory.getStackInSlot(7).copy();
+            if (output.isEmpty()) output = products;
+            else output.grow(products.getCount());
+            kettle.inventory.setStackInSlot(7, output);
+            kettle.batch = null; kettle.setChanged();
+        }
+        kettle.updateVisual();
+    }
+    private void updateVisual() {
+        if (level == null || !(getBlockState().getBlock() instanceof KettleBlock)) return;
+        int stage = corruptBatch != null ? 2 : batch != null ? batch.finished() ? 3 : heated() ? 1 : 2
+                : inventory.getStackInSlot(7).isEmpty() ? 0 : 3;
+        if (getBlockState().getValue(KettleBlock.STAGE) != stage)
+            level.setBlock(worldPosition, getBlockState().setValue(KettleBlock.STAGE, stage), 2);
+    }
+    /** Cancellation returns every item and the exact water; a finished batch drops only product. */
     public List<ItemStack> salvage() {
-        List<ItemStack> drops=new ArrayList<>();
-        for(int i=0;i<6;i++) { ItemStack stack=ingredients.getStackInSlot(i); if(!stack.isEmpty()) drops.add(stack.copy()); ingredients.setStackInSlot(i,ItemStack.EMPTY); }
-        if(!input.isEmpty()) drops.add(RecoveryFlaskItem.containing(input.drain(1000,IFluidHandler.FluidAction.EXECUTE)));
-        if(!output.isEmpty()) drops.add(RecoveryFlaskItem.containing(output.drain(1000,IFluidHandler.FluidAction.EXECUTE)));
+        List<ItemStack> drops = new ArrayList<>();
+        for (int i = 0; i < 8; i++) {
+            ItemStack stack = inventory.getStackInSlot(i);
+            if (!stack.isEmpty()) drops.add(stack.copy());
+            inventory.setStackInSlot(i, ItemStack.EMPTY);
+        }
+        if (batch != null) {
+            if (batch.finished()) drops.add(batch.products());
+            else {
+                for (ItemStack stack : batch.ingredients()) if (!stack.isEmpty()) drops.add(stack.copy());
+                drops.add(batch.bottles().copy());
+                drops.add(RecoveryFlaskItem.containing(batch.waterMb()));
+            }
+            batch = null;
+        }
+        if (!water.isEmpty()) drops.add(RecoveryFlaskItem.containing(water.getFluidAmount()));
+        water.drain(1000, IFluidHandler.FluidAction.EXECUTE);
+        if (corruptBatch != null) {
+            // Preserve undecodable owned bytes on a dropped kettle, rather than replacing them with a default.
+            ItemStack recovery = new ItemStack(KettleContent.KETTLE_ITEM.get());
+            recovery.getOrCreateTagElement("BlockEntityTag").put("Batch", corruptBatch.copy());
+            drops.add(recovery); corruptBatch = null;
+        }
         return drops;
     }
+    public ReservedSauceBatch batch() { return batch; }
+    public boolean invalidState() { return corruptBatch != null; }
     @Override protected void saveAdditional(CompoundTag tag) {
-        super.saveAdditional(tag); tag.put("Ingredients",ingredients.serializeNBT()); tag.put("Input",input.writeToNBT(new CompoundTag())); tag.put("Output",output.writeToNBT(new CompoundTag())); tag.putInt("Progress",progress); tag.putString("Active",active);
+        super.saveAdditional(tag);
+        tag.put("Inventory", inventory.serializeNBT()); tag.put("Water", water.writeToNBT(new CompoundTag()));
+        if (batch != null) tag.put("Batch", batch.save());
+        else if (corruptBatch != null) tag.put("Batch", corruptBatch.copy());
     }
     @Override public void load(CompoundTag tag) {
-        super.load(tag); ingredients.deserializeNBT(tag.getCompound("Ingredients")); input.readFromNBT(tag.getCompound("Input")); output.readFromNBT(tag.getCompound("Output")); progress=Math.max(0,Math.min(1200,tag.getInt("Progress"))); active=tag.getString("Active");
+        super.load(tag);
+        inventory.deserializeNBT(tag.getCompound("Inventory"));
+        water.readFromNBT(tag.getCompound("Water"));
+        batch = null; corruptBatch = null; stirTicks = 0; actor = -1; holdingPlayer = null; lastHeartbeat = Long.MIN_VALUE;
+        if (tag.contains("Batch")) {
+            if (tag.contains("Batch", Tag.TAG_COMPOUND)) {
+                CompoundTag raw = tag.getCompound("Batch");
+                var decoded = ReservedSauceBatch.read(raw);
+                if (decoded.isPresent()) batch = decoded.get(); else corruptBatch = raw.copy();
+            } else { corruptBatch = new CompoundTag(); corruptBatch.put("unreadable", tag.get("Batch").copy()); }
+        }
     }
     @Override public Component getDisplayName() { return Component.translatable("container.better_spicy_farmers.kettle"); }
-    @Override public AbstractContainerMenu createMenu(int id,Inventory inv,Player player) { return new KettleMenu(id,inv,this,data); }
-    @Override public <T> LazyOptional<T> getCapability(Capability<T> cap,Direction side) {
-        if(cap==ForgeCapabilities.ITEM_HANDLER) return itemCap.cast();
-        if(cap==ForgeCapabilities.FLUID_HANDLER) return (side==Direction.DOWN?outputCap:inputCap).cast();
-        return super.getCapability(cap,side);
-    }
-    @Override public void invalidateCaps() { super.invalidateCaps(); itemCap.invalidate(); inputCap.invalidate(); outputCap.invalidate(); }
-    @Override public void reviveCaps() { super.reviveCaps(); itemCap=LazyOptional.of(() -> ingredients); inputCap=LazyOptional.of(() -> new Port(true)); outputCap=LazyOptional.of(() -> new Port(false)); }
-    public IFluidHandler manualPort() { return new Port(null); }
-    private final class Port implements IFluidHandler {
-        private final Boolean inputOnly;
-        Port(Boolean inputOnly) { this.inputOnly=inputOnly; }
-        public int getTanks() { return inputOnly==null?2:1; }
-        private FluidTank tank(int n) { return Boolean.FALSE.equals(inputOnly) || inputOnly==null && n==1?output:input; }
-        public FluidStack getFluidInTank(int n) {
-            FluidStack stack=tank(n).getFluid();
-            return tank(n)==output && !stack.isEmpty() && !SauceContent.valid(stack) ? FluidStack.EMPTY : stack.copy();
-        }
-        public int getTankCapacity(int n) { return 1000; }
-        public boolean isFluidValid(int n,FluidStack stack) { return !Boolean.FALSE.equals(inputOnly) && n==0 && input.isFluidValid(stack); }
-        public int fill(FluidStack stack,FluidAction action) { return Boolean.FALSE.equals(inputOnly)?0:input.fill(stack,action); }
-        public FluidStack drain(FluidStack stack,FluidAction action) {
-            return Boolean.TRUE.equals(inputOnly) || !SauceContent.valid(output.getFluid()) ? FluidStack.EMPTY : output.drain(stack,action);
-        }
-        public FluidStack drain(int amount,FluidAction action) {
-            return Boolean.TRUE.equals(inputOnly) || !SauceContent.valid(output.getFluid()) ? FluidStack.EMPTY : output.drain(amount,action);
-        }
-    }
+    @Override public AbstractContainerMenu createMenu(int id, Inventory inv, Player player) { return new KettleMenu(id, inv, this, data); }
 }

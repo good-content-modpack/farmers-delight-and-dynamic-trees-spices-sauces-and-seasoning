@@ -1,16 +1,14 @@
 package com.bettercontent.betterspicyfarmers.seasoning;
 
 import com.bettercontent.betterspicyfarmers.api.SpiceCatalog;
-import com.bettercontent.betterspicyfarmers.sauce.SauceContent;
+import com.bettercontent.betterspicyfarmers.sauce.NativeSauces;
 import com.illusivesoulworks.diet.api.DietApi;
 import com.illusivesoulworks.diet.api.DietEvent;
 import com.illusivesoulworks.diet.common.capability.PlayerDietTracker;
 import com.illusivesoulworks.diet.common.data.group.DietGroups;
-import com.simibubi.create.content.fluids.spout.FillingBySpout;
 import net.minecraft.gametest.framework.*;
 import net.minecraft.world.item.*;
 import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.gametest.*;
 import java.util.*;
 import java.util.function.Consumer;
@@ -27,30 +25,18 @@ public final class SeasoningCompatibilityGameTests {
         var player=isolatedPlayer(h,"SpiceDietNoPay"); player.getFoodData().setFoodLevel(20);
         var tracker=com.illusivesoulworks.diet.common.capability.DietCapability.get(player).orElseThrow(() -> new AssertionError("Diet capability unavailable"));
         tracker.initSuite(); tracker.setValue("spice",0); tracker.tick();
-        ItemStack food=new ItemStack(Items.BREAD); SeasoningNbt.write(food,new SeasoningDose(Map.of("hot_chilli_sauce",50)));
+        ItemStack food=new ItemStack(Items.BREAD); SeasoningNbt.write(food,NativeSauces.dose("hot_chilli_sauce",50));
         com.illusivesoulworks.diet.common.capability.DietCapabilityEventsListener.finishItemUse(
                 new net.minecraftforge.event.entity.living.LivingEntityUseItemEvent.Finish(player,food,0,food.copy()));
         h.assertTrue(tracker.getValue("spice")==0,"unchanged no-payment Finish never awards Spice");
         h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=10)
-    public static void actualCreateSpoutEntryPoints(GameTestHelper h) {
-        ItemStack input=new ItemStack(Items.BREAD,3); FluidStack fluid=new FluidStack(SauceContent.fluid("mustard_sauce"),101);
-        h.assertTrue(FillingBySpout.canItemBeFilled(h.getLevel(),input),"actual Create admission");
-        int amount=FillingBySpout.getRequiredAmountForItem(h.getLevel(),input,fluid);
-        h.assertTrue(amount==50,"actual Create50mB request");
-        ItemStack output=FillingBySpout.fillItem(h.getLevel(),amount,input,fluid);
-        h.assertTrue(output.getCount()==1 && input.getCount()==2 && fluid.getAmount()==51,"actual Create stack+fluid conservation");
-        h.assertTrue(SeasoningNbt.read(output).orElseThrow().totalMb()==50,"actual Create output metadata");
-        SeasoningNbt.write(output,new SeasoningDose(Map.of("mustard_sauce",250)));
-        h.assertTrue(FillingBySpout.getRequiredAmountForItem(h.getLevel(),output,fluid)<0,"actual Create per-unit cap"); h.succeed();
-    }
-    @GameTest(template="empty",timeoutTicks=10)
     public static void actualDietGroupedFoodFullHungerAndCancellation(GameTestHelper h) {
         var player=isolatedPlayer(h,"SpiceDietFull"); player.getFoodData().setFoodLevel(20); player.getFoodData().setSaturation(20);
         var group=DietGroups.getGroup(h.getLevel(),"spice").orElseThrow(() -> new AssertionError("Spice group not installed"));
         ItemStack bread=new ItemStack(Items.BREAD); var base=DietApi.getInstance().get(player,bread).get();
-        ItemStack seasoned=bread.copy(); SeasoningNbt.write(seasoned,new SeasoningDose(Map.of("hot_chilli_sauce",50)));
+        ItemStack seasoned=bread.copy(); SeasoningNbt.write(seasoned,NativeSauces.dose("hot_chilli_sauce",50));
         var result=DietApi.getInstance().get(player,seasoned).get();
         for(var entry:base.entrySet()) if(!entry.getKey().getName().equals("spice"))
             h.assertTrue(Objects.equals(entry.getValue(),result.get(entry.getKey())),"already-grouped nonSpice gain preserved");

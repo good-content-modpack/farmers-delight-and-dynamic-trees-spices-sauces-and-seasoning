@@ -19,7 +19,7 @@ import static com.bettercontent.betterspicyfarmers.cultivation.CultivationEcolog
 /** Real SS command + actual native bone-meal item use; mutations restored before each callback returns. */
 @GameTestHolder(MOD) @PrefixGameTestTemplate(false)
 public final class CultivationSeasonMatrixGameTests {
-    @GameTest(template="empty",timeoutTicks=200,batch="spicy_ecology_seasons")
+    @GameTest(template="empty",timeoutTicks=2200,batch="spicy_ecology_seasons")
     public static void allNineNativeSeasonProfilesAndWinterGreenhouse(GameTestHelper h) {
         check(h,net.minecraftforge.fml.ModList.get().isLoaded("sereneseasons"),"SS matrix requires actual SS; absent-profile qualification is separate");
         var all=EnumSet.allOf(PlantKind.class);
@@ -28,7 +28,7 @@ public final class CultivationSeasonMatrixGameTests {
         Loaded.next(h,0);
     }
     private static final class Loaded {
-        private static final int LIGHT_DEADLINE=20;
+        private static final int LIGHT_DEADLINE=200;
         // Low-light species first: no14-to5 crop-light transition from replacing glowstone with a torch.
         // Fifth RED showed stale native14 while ordinary save recorded5 at the SAME gameTime.
         private static final List<PlantKind> ORDER=List.of(PlantKind.WASABI,PlantKind.GINGER,
@@ -36,9 +36,9 @@ public final class CultivationSeasonMatrixGameTests {
             PlantKind.GARLIC,PlantKind.ONION,PlantKind.SICHUAN_PEPPER);
         static void next(GameTestHelper h,int index) {
             if(index==ORDER.size()) {h.succeed();return;}
-            // Nine worst-case20-tick waits total180, leaving20 ticks inside unchanged timeout200.
-            check(h,h.getTick()+(PlantKind.values().length-index)*LIGHT_DEADLINE<200,
-                "Season matrix cannot fit remaining bounded native light waits inside timeout200; tick="+h.getTick());
+            // Nine bounded native-light waits fit within the 2200-tick fixture deadline.
+            check(h,h.getTick()+(PlantKind.values().length-index)*LIGHT_DEADLINE<2200,
+                "Season matrix cannot fit remaining bounded native light waits inside timeout2200; tick="+h.getTick());
             var kind=ORDER.get(index);var l=h.getLevel();var origin=site(h);
             int y=Math.max(origin.getY(),sereneseasons.init.ModConfig.fertility.undergroundFertilityLevel+8);
             check(h,y+16<l.getMaxBuildHeight(),"SS ecology matrix exceeds native build height");
@@ -51,6 +51,14 @@ public final class CultivationSeasonMatrixGameTests {
                     .setValue(StairBlock.SHAPE,StairsShape.STRAIGHT).setValue(StairBlock.WATERLOGGED,true),3);
             }
             l.setBlock(p.above(3),Blocks.STONE.defaultBlockState(),3);
+            // Explicitly enqueue native relighting after assembling this temporary
+            // enclosed plot; the GameTest world can retain stale chunk lighting
+            // even when all block placements have completed.
+            var light=l.getChunkSource().getLightEngine();
+            light.checkBlock(p);
+            light.checkBlock(p.above());
+            light.checkBlock(p.south().above());
+            light.checkBlock(p.above(2));
             long preparedAt=h.getTick();
             h.runAfterDelay(5,()->awaitNativeLight(h,kind,p,preparedAt,()->{
                 check(h,plant(kind).physicalEligible(l,p),kind+" matrix must have valid native physical needs before season checks");
@@ -137,6 +145,9 @@ public final class CultivationSeasonMatrixGameTests {
             out.addProperty("lowerSoil",l.getBlockState(p.below(2)).toString());out.addProperty("lowerCanSurvive",soil.canSurvive(l,p.below()));
             out.addProperty("westWaterBlock",waterBlock.toString());out.addProperty("westWaterIsSource",water.isSource());
             out.addProperty("containedWaterValid",containedWater);out.add("nativeFlowFacesOccluded",flowFaces);
+            var plotChunk=l.getChunk(p.getX()>>4,p.getZ()>>4);
+            out.addProperty("plotChunkLightCorrect",plotChunk.isLightCorrect());
+            out.addProperty("lampEmission",lamp.getLightEmission(l,low?p.south().above():p.above()));
             out.addProperty("lamp",lamp.toString());out.addProperty("lampValid",lampValid);out.addProperty("enclosure",enclosure);
             out.addProperty("above",l.getBlockState(p.above()).toString());out.addProperty("roof2",l.getBlockState(p.above(2)).toString());
             out.addProperty("roof3",l.getBlockState(p.above(3)).toString());out.addProperty("expectedBlockLight",expected);
@@ -157,7 +168,7 @@ public final class CultivationSeasonMatrixGameTests {
             }
             if(elapsed>=LIGHT_DEADLINE) {
                 logger.info("BSF_SEASON_LIGHT phase=final_light_timeout {}",json);
-                check(h,false,"Season matrix native light not ready within20 total ticks: "+json);return;
+                check(h,false,"Season matrix native light not ready within"+LIGHT_DEADLINE+" total ticks: "+json);return;
             }
             h.runAfterDelay(1,()->awaitNativeLight(h,kind,p,preparedAt,body));
         }
