@@ -14,7 +14,7 @@ import java.util.UUID;
 
 /** Explicit pre-world ROOT bootstrap permit. Reading a permit does not launch anything. */
 public record NaturalPermit(UUID attempt, Path receipt, Path world, Path shippingJar, String manifestHash) {
-    public static final String SHIPPING = "5b3bf43448da0ca6e4d07384c78169b363b840a42585da77641a6be8e056701f";
+    public static final String SHIPPING = "8255fc905cd3189208890b0906a0698049492550d306d1a1a04544527bf09a9b";
     public static final String DESIGN = "fff6fee4403f625571a5494543a7386622b850f77abd79174b01dc7c3bc50000";
     public static final Map<String, String> FIXED = Map.ofEntries(
             Map.entry("schema", "bsf-natural-manifest-v1"), Map.entry("seed", "20261027"),

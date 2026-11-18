@@ -246,6 +246,10 @@ tasks.register('verifyFull') {
     dependsOn 'verifyFast', 'stageRuntimeJar', 'runGameTestServer'
 }
 jar {
+    // Fresh recompiles must retain the same byte-level shipping identity when
+    // their sources/resources are unchanged; the natural-wild guard pins it.
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
     // MixinGradle's addMixinsToJar already packages the generated refmap exactly once.
     manifest { attributes('MixinConfigs': 'better_spicy_farmers.runtime.mixins.json,better_spicy_farmers.diet.mixins.json,better_spicy_farmers.seasoning.mixins.json',
             'Implementation-Title': 'Better Spicy Farmers', 'Implementation-Version': project.version) }

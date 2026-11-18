@@ -191,9 +191,17 @@ final class TreeEcologyNativeSupport {
                 + " trunk=" + trunk + " trunkRaw=" + trunkRaw + " trunkSky=" + trunkSky
                 + " seasonalEligible=" + season + " trunkPhysical=" + physical + " rootSeasonFactor=" + factor + " rootGrowthRate=" + rate
                 + " rootLoaded=" + level.hasChunkAt(root) + " lightWork=" + level.getChunkSource().getLightEngine().hasLightWork()
+                + " rootOpacity=" + level.getBlockState(root).getLightBlock(level, root)
+                + " rootChunkLightCorrect=" + level.getChunk(root.getX() >> 4, root.getZ() >> 4).isLightCorrect()
                 + " rootState=" + h.getBlockState(SOIL) + " trunkState=" + h.getBlockState(TRUNK);
         if ((rootRaw != 0 || trunkRaw < 8) && elapsed < ROOT_LIGHT_DEADLINE) {
-            if (elapsed == 1 || elapsed % 20 == 0) note("NATIVE_ROOT_LIGHT_WAIT " + observation);
+            if (elapsed == 1 || elapsed % 20 == 0) {
+                note("NATIVE_ROOT_LIGHT_WAIT " + observation);
+                // Recheck native sky/block propagation after DT replaces grass with
+                // rooty grass; do not inject a brightness value or bypass the gate.
+                level.getChunkSource().getLightEngine().checkBlock(root);
+                level.getChunkSource().getLightEngine().checkBlock(trunk);
+            }
             h.runAfterDelay(1, () -> awaitRootLight(h, actor, s, id, continuation, transitionTick));
             return;
         }
