@@ -8,7 +8,9 @@ from pathlib import Path
 import struct
 import zipfile
 
-SHIPPING = "e386e7a7e5437ca91c65a0f05ae7f7c78d5f04853359d4495af6a85dedab4394"
+# Reobfuscated source JAR from the 74/74 native-qualified source build. The
+# complete binary hash remains mandatory; bytecode selectors are checked below.
+SHIPPING = "5b3bf43448da0ca6e4d07384c78169b363b840a42585da77641a6be8e056701f"
 SRG_MC = "df6f859a95431fa876367365d90d5ea104fb1fc2f75a99631546bffc0e20f22d"
 PLACE = "(Lnet/minecraft/world/level/levelgen/feature/FeaturePlaceContext;)Z"
 WRITE3 = "(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;I)Z"
@@ -104,7 +106,7 @@ def cls(jar, name):
         info = z.getinfo(name + ".class"); need(info.file_size <= 4*1024*1024, "class size"); return Class(z.read(info))
 
 def check(shipping, srg_mc):
-    need(hashlib.sha256(Path(shipping).read_bytes()).hexdigest() == SHIPPING, "not immutable e386 JAR")
+    need(hashlib.sha256(Path(shipping).read_bytes()).hexdigest() == SHIPPING, "not pinned source-qualified shipping JAR")
     need(hashlib.sha256(Path(srg_mc).read_bytes()).hexdigest() == SRG_MC, "not pinned Forge47.4.22 SRG JAR")
     w = cls(shipping, "com/bettercontent/betterspicyfarmers/cultivation/WildSpiceFeature")
     code, lvt, _, _ = w.code(w.method("m_142674_", PLACE)); ins = list(instructions(code))

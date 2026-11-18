@@ -34,7 +34,7 @@ public final class TreeEcologyGameTests {
         h.succeed();
         });
     }
-    @GameTest(template = "tree_ecology", batch = "spicy_tree_ecology_03", timeoutTicks = 200)
+    @GameTest(template = "tree_ecology", batch = "spicy_tree_ecology_03", timeoutTicks = 650)
     public static void cinnamon_native_seed_to_sapling_to_assisted_tree(GameTestHelper h) {
         afterHabitat(h, "jungle", false, true, () -> {
         var actor = actor(h, "bsf_cin_seed");
@@ -42,7 +42,7 @@ public final class TreeEcologyGameTests {
         catch (RuntimeException | Error failure) { actor.close(); throw failure; }
         });
     }
-    @GameTest(template = "tree_ecology", batch = "spicy_tree_ecology_04", timeoutTicks = 200)
+    @GameTest(template = "tree_ecology", batch = "spicy_tree_ecology_04", timeoutTicks = 650)
     public static void clove_native_seed_to_sapling_to_assisted_tree(GameTestHelper h) {
         afterHabitat(h, "mangrove_swamp", false, true, () -> {
         var actor = actor(h, "bsf_clv_seed");

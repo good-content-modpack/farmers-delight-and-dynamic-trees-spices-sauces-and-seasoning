@@ -11,7 +11,9 @@ import uuid
 import zlib
 from urllib.parse import unquote
 
-SHIPPING = "e386e7a7e5437ca91c65a0f05ae7f7c78d5f04853359d4495af6a85dedab4394"
+# Same source-qualified runtime binary as the strict selector/LVT checker.
+# Historical October receipts remain tied to their original checker revision.
+SHIPPING = "5b3bf43448da0ca6e4d07384c78169b363b840a42585da77641a6be8e056701f"
 DESIGN = "fff6fee4403f625571a5494543a7386622b850f77abd79174b01dc7c3bc50000"
 MUSTARD = "better_spicy_farmers:wild_mustard"
 CROP = {"name": "better_spicy_farmers:mustard_plant", "properties": {"age": "3", "leaf_taken": "false"}}

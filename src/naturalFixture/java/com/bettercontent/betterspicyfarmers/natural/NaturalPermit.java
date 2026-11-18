@@ -14,7 +14,7 @@ import java.util.UUID;
 
 /** Explicit pre-world ROOT bootstrap permit. Reading a permit does not launch anything. */
 public record NaturalPermit(UUID attempt, Path receipt, Path world, Path shippingJar, String manifestHash) {
-    public static final String SHIPPING = "e386e7a7e5437ca91c65a0f05ae7f7c78d5f04853359d4495af6a85dedab4394";
+    public static final String SHIPPING = "5b3bf43448da0ca6e4d07384c78169b363b840a42585da77641a6be8e056701f";
     public static final String DESIGN = "fff6fee4403f625571a5494543a7386622b850f77abd79174b01dc7c3bc50000";
     public static final Map<String, String> FIXED = Map.ofEntries(
             Map.entry("schema", "bsf-natural-manifest-v1"), Map.entry("seed", "20261027"),
@@ -64,7 +64,7 @@ public record NaturalPermit(UUID attempt, Path receipt, Path world, Path shippin
         for (String output : new String[]{"events.jsonl", "observer-raw.json", "root-final.json"})
             if (Files.exists(receipt.resolve(output))) throw new IOException("Never reuse a receipt or failed attempt");
         Path jar = canonical(Path.of(fields.get("shipping_jar")));
-        if (!hash(jar).equals(SHIPPING)) throw new IOException("Shipping JAR not accepted e386 bytes");
+        if (!hash(jar).equals(SHIPPING)) throw new IOException("Shipping JAR does not match pinned source-qualified bytes");
         return new NaturalPermit(expectedAttempt, receipt, world, jar, expectedHash);
     }
 

@@ -36,6 +36,9 @@ import java.util.UUID;
 /** Nonshipping, public native-API fixture support. No growth callback, crop state or RNG-rule injection. */
 final class TreeEcologyNativeSupport {
     static final int SIZE = 64;
+    // GameTest advances ticks faster than native chunk-light work can settle.
+    // Never relax the actual opaque-root/lit-trunk observation below.
+    private static final int ROOT_LIGHT_DEADLINE = 400;
     // Native GameTest origin is Y=-60 in a normal terrain world, not the natural surface.
     // Keep the original 32-high habitat above it, inside the declared 192-high test structure.
     static final int DECK_Y = 160;
@@ -189,13 +192,13 @@ final class TreeEcologyNativeSupport {
                 + " seasonalEligible=" + season + " trunkPhysical=" + physical + " rootSeasonFactor=" + factor + " rootGrowthRate=" + rate
                 + " rootLoaded=" + level.hasChunkAt(root) + " lightWork=" + level.getChunkSource().getLightEngine().hasLightWork()
                 + " rootState=" + h.getBlockState(SOIL) + " trunkState=" + h.getBlockState(TRUNK);
-        if ((rootRaw != 0 || trunkRaw < 8) && elapsed < 80) {
+        if ((rootRaw != 0 || trunkRaw < 8) && elapsed < ROOT_LIGHT_DEADLINE) {
             if (elapsed == 1 || elapsed % 20 == 0) note("NATIVE_ROOT_LIGHT_WAIT " + observation);
             h.runAfterDelay(1, () -> awaitRootLight(h, actor, s, id, continuation, transitionTick));
             return;
         }
         note("NATIVE_ROOT_GROWTH_REGRESSION " + observation);
-        h.assertTrue(rootRaw == 0 && trunkRaw >= 8 && season && physical, "Opaque-root/lit-trunk regression prerequisite unavailable within 80 normal ticks: " + observation);
+        h.assertTrue(rootRaw == 0 && trunkRaw >= 8 && season && physical, "Opaque-root/lit-trunk regression prerequisite unavailable within " + ROOT_LIGHT_DEADLINE + " normal ticks: " + observation);
         h.assertTrue(factor > 0 && rate > 0, "Opaque native root soil incorrectly cancels eligible established growth: " + id + " factor=" + factor + " rate=" + rate);
         continuation.run();
         } catch (RuntimeException | Error failure) { actor.close(); throw failure; }

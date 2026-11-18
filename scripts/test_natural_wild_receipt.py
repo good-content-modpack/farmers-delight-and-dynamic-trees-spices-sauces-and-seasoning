@@ -14,8 +14,13 @@ import zlib
 import check_natural_wild_receipt as c
 import check_natural_wild_selectors as selectors
 
-JAR = Path('/home/dev/.tmp/spicy-native-20261027T030407Z-5b234609-6c9e-4965-8526-7b2c5b07d388/immutable-artifacts/better-spicy-farmers-0.1.0.jar')
-SRG = Path('/home/dev/.tmp/spicy-gradle-home/caches/forge_gradle/minecraft_user_repo/net/minecraftforge/forge/1.20.1-47.4.22/forge-1.20.1-47.4.22-srg.jar')
+ROOT = Path(__file__).resolve().parents[1]
+# Require the pinned reobfuscated runtime JAR from source verification. Optional
+# paths let CI supply immutable copies; both checkers still enforce exact hashes.
+JAR = Path(os.environ.get('BSF_NATURAL_SHIPPING_JAR',
+                          str(ROOT / 'build/libs/better-spicy-farmers-0.1.0.jar'))).resolve()
+SRG = Path(os.environ.get('BSF_NATURAL_SRG_JAR',
+                          str(Path.home() / '.gradle/caches/forge_gradle/minecraft_user_repo/net/minecraftforge/forge/1.20.1-47.4.22/forge-1.20.1-47.4.22-srg.jar'))).resolve()
 
 def named(tag, name, payload):
     b = name.encode(); return bytes([tag]) + struct.pack('>H',len(b)) + b + payload
@@ -180,6 +185,18 @@ class ProtocolTests(unittest.TestCase):
         p=self.f.receipt/'root-final.json';o=c.load(p);o['ap_selectors_verified']=False;p.write_text(json.dumps(o));self.reject()
     def test_wrong_runtime_code_source(self):
         self.f.event('arm')['code_source']='file:/different/mapped/classes';self.f.flush();self.reject()
+    def test_wrong_shipping_bytes_rejected_with_consistent_receipt(self):
+        wrong = Path(self.temp.name) / 'wrong-shipping.jar'
+        wrong.write_bytes(JAR.read_bytes() + b'not the approved source binary')
+        self.f.manifest['shipping_jar'] = str(wrong)
+        manifest_path = self.f.receipt / 'manifest.json'
+        manifest_path.write_text(json.dumps(self.f.manifest))
+        self.f.mh = c.sha(manifest_path)
+        for event in self.f.events: event['manifest_sha256'] = self.f.mh
+        self.f.event('arm')['code_source'] = 'file:' + str(wrong)
+        self.f.flush()
+        with self.assertRaisesRegex(c.Invalid, 'shipping JAR drift'):
+            c.check(self.f.receipt, self.f.mh)
     def test_five_pending_requests_rejected(self):
         at=5
         for i in range(1,5):
