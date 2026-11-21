@@ -297,6 +297,10 @@ public final class CultivationGameTests {
             setupAt(h,PlantKind.CHILLI,underground);
             level.setBlock(underground.above(3),Blocks.STONE.defaultBlockState(),3);
             level.setBlock(p.above(3),Blocks.STONE.defaultBlockState(),3);
+            // A roofed winter/underground plot still needs physical grow-light. Keep the
+            // lamp beside, not above, the plant so the later glass-roof check remains native.
+            level.setBlock(p.south().above(),Blocks.GLOWSTONE.defaultBlockState(),3);
+            level.setBlock(underground.south().above(),Blocks.GLOWSTONE.defaultBlockState(),3);
             h.runAfterDelay(5,()->{
                 String aboveObserved=physicalReceipt(level,p,PlantKind.CHILLI,"seasonAboveground");
                 String belowObserved=physicalReceipt(level,underground,PlantKind.CHILLI,"seasonUnderground");
