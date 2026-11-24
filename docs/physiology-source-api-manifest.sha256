@@ -1,5 +1,5 @@
 # 2026-11-18T03:07:21Z core standalone saved-Spice Deep Reserve parity; verifyFast PASS and final-source native 22/22 PASS.
-# 24 source/class/test/fixture/build entries; only SpiceEffects source/two classfiles and its test differ from v8, no staged artifact.
+# 24 source/class/test/fixture/build entries; the build pin now includes Physiology's thermal test-fixture override (ea26a14). API sources and class pins are unchanged.
 ada17c0618a4f111141fde47fc68f45bcededb8c402f3fe52f772718e224f42e  src/main/java/com/bettercontent/bettersurvivalphysiology/api/SpiceEffects.java
 22e3c1a59992baa806aa404dde3d7808d36c30480fc84839d39c2ea27b598e67  src/main/java/com/bettercontent/bettersurvivalphysiology/api/CulinaryNutritionApi.java
 f5b7356b23f6ca97956277b303e99e5aeb015541984e7d43c6d0a5a59358bdf6  src/main/java/com/bettercontent/bettersurvivalphysiology/api/BeverageProfiles.java
@@ -22,5 +22,5 @@ b954cec16d3ad0882ba566f46e9618acbb74603a5a6ecfaee903c0825a44f4e0  build/classes/
 80d7355ba0de65ecb6589bdbab2f0e76f3d9060a21ce1e4537ae95775c3eae61  src/main/java/com/bettercontent/bettersurvivalphysiology/mixin/DietNativeDairyMixin.java
 4a5ce6fe067537c1c6d7b5a70362320fed2ad9b1793092c2d10bf54756b8c759  build/classes/java/main/com/bettercontent/bettersurvivalphysiology/mixin/DietNativeDairyMixin.class
 455f307e3dc0a767f36c83d37f2e030fb85ae4eaa10d9a7171450b290e4d02e6  src/nativeFixture/java/com/bettercontent/bettersurvivalphysiology/fixture/FiveGroupDietGameTests.java
-1bccc2c52e81ef7e59c9f5362d83c4eba1ac4013c01cc5feafc18b20eb223896  build.gradle
+6390a83df9a8c75c95f90fb10559a13b8601d326a3d685c5f0b66d4c7046aa1a  build.gradle
 03d0c67aec5ad81c79815e6a5e5298822d20825817089e77bfe7cef7be893c4e  src/test/java/com/bettercontent/bettersurvivalphysiology/api/SpiceEffectsTest.java
