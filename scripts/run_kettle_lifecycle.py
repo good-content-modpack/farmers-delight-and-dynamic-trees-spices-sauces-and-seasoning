@@ -18,8 +18,8 @@ import kettle_lifecycle as protocol
 
 ROOT=Path(__file__).resolve().parents[1]
 PINNED_KC=Path('/home/dev/mod_source/better-cooking/.gradle/pinned-inputs/'
-              '0eee5579b36746825d6586c65051d9e68fc84178a19dec4372fc9d64b8629d62/'
-              'kaleidoscope-0eee5579b36746825d6586c65051d9e68fc84178a19dec4372fc9d64b8629d62.jar')
+              '18748b04e951ba42b6850716c16e315d4cc8b33a6f7b76e3d9f1c27b74fdd8c9/'
+              'kaleidoscope-18748b04e951ba42b6850716c16e315d4cc8b33a6f7b76e3d9f1c27b74fdd8c9.jar')
 
 
 def digest(path:Path)->str:

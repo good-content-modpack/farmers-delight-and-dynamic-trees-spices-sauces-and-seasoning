@@ -4,7 +4,7 @@ import java.util.Set;
 
 /** Exact pinned serializer/type admission, never a name guess from the output food.
  * MC47.4.22 RecipeSerializer registers crafting_shaped/shapeless and the five standard
- * cooking/stonecutting IDs. FD8007609 registers cooking/cutting; Create6.0.8 registers
+ * cooking/stonecutting IDs. FD8765179 registers cooking/cutting; Create6.0.8 registers
  * each adapted processing serializer under the same local ID as its recipe type.
  */
 public final class SerializerPolicy {

@@ -36,7 +36,7 @@ final class SpiceResourcesTest {
         assertEquals(14, SpiceCatalog.sauces().size(), "Named templates remain, not fluid registries");
     }
     @Test void cinnamonVoluntaryDropsDoNotRequireSpeciesInLootContext() {
-        // DT 1.4.10 voluntary contexts contain state, fertility and season factor, not SPECIES.
+        // DT 1.4.11 voluntary contexts contain state, fertility and season factor, not SPECIES.
         // dynamictrees:seed_item dereferences that absent parameter and crashes world ticking.
         var table = json("data/better_spicy_farmers/loot_tables/trees/voluntary/cinnamon.json");
         var entry = table.getAsJsonArray("pools").get(0).getAsJsonObject()

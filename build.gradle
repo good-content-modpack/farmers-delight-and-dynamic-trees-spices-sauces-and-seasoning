@@ -71,11 +71,11 @@ minecraft {
     }
 }
 
-// KC placed serving sources compile against the same pinned 1.6.0 bytes as the
+// KC placed serving sources compile against the same pinned 1.7.0 bytes as the
 // Cooking source they replace. Never substitute an unverified repo artifact.
 def kaleidoscopePath = providers.gradleProperty('kaleidoscopeJar').orNull
 if (kaleidoscopePath == null || kaleidoscopePath.isBlank())
-    throw new GradleException('Bind pinned KC 1.6.0 with -PkaleidoscopeJar=/absolute/path/to/jar')
+    throw new GradleException('Bind pinned KC 1.7.0 with -PkaleidoscopeJar=/absolute/path/to/jar')
 def kaleidoscopeInput = file(kaleidoscopePath)
 if (!kaleidoscopeInput.isFile()) throw new GradleException("Missing pinned KC jar: ${kaleidoscopeInput}")
 def kaleidoscopeBytes = kaleidoscopeInput.bytes
@@ -94,7 +94,7 @@ def kaleidoscopeDependency = "bettercontent.kc.local:kaleidoscope-cookery:${kale
 def physiologyRoot = file('../better-survival-physiology')
 def physiologyManifest = file('docs/physiology-source-api-manifest.sha256')
 def hashBytes = { bytes -> java.security.MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString() }
-if (!physiologyManifest.isFile() || hashBytes(physiologyManifest.bytes) != 'd0b7f27318649f57c7f6fb2ffdec9f5f7ac093afdec4e561fd52b87d50880867')
+if (!physiologyManifest.isFile() || hashBytes(physiologyManifest.bytes) != '4181b09b074b07761ceee5b5998baff3c03cf7fd03e2df81bc24836f5ce7b557')
     throw new GradleException('Missing/unreviewed source-built Physiology API manifest')
 physiologyManifest.eachLine { line ->
     if (line && !line.startsWith('#')) {
@@ -125,8 +125,8 @@ dependencies {
     if (providers.gradleProperty('includeEmiRuntime').orElse('false').get().toBoolean())
         runtimeOnly fg.deobf('curse.maven:emi-580555:8081375')
     // Exact accepted-pack CurseForge artifacts, not nominally-equal substitute bytes.
-    implementation fg.deobf('curse.maven:farmers-delight-398521:8007609')
-    implementation fg.deobf('curse.maven:dynamic-trees-252818:7502488')
+    implementation fg.deobf('curse.maven:farmers-delight-398521:8765179')
+    implementation fg.deobf('curse.maven:dynamic-trees-252818:8227003')
     compileOnly fg.deobf('curse.maven:serene-seasons-291874:6398227')
     runtimeOnly fg.deobf('curse.maven:serene-seasons-291874:6398227')
     runtimeOnly fg.deobf('curse.maven:glitchcore-955399:5787839')
