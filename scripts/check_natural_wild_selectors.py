@@ -10,7 +10,7 @@ import zipfile
 
 # Reobfuscated source JAR from the 74/74 native-qualified source build. The
 # complete binary hash remains mandatory; bytecode selectors are checked below.
-SHIPPING = "8255fc905cd3189208890b0906a0698049492550d306d1a1a04544527bf09a9b"
+SHIPPING = "71e2a8d4199a51e332f4093dfc6c6142b6ba994421de4f88bca6e60385587084"
 SRG_MC = "df6f859a95431fa876367365d90d5ea104fb1fc2f75a99631546bffc0e20f22d"
 PLACE = "(Lnet/minecraft/world/level/levelgen/feature/FeaturePlaceContext;)Z"
 WRITE3 = "(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;I)Z"

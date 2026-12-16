@@ -114,6 +114,15 @@ final class TreeEcologyNativeSupport {
             for (int x = 24; x <= 40; x++) for (int z = 24; z <= 40; z++)
                 h.setBlock(new BlockPos(x, GREENHOUSE_Y, z), Blocks.GLASS);
         }
+        // This elevated deck occupies previously empty sections. Rebuild the native
+        // sky source map from the finished terrain before the planting probe.
+        var soil = h.absolutePos(SOIL);
+        var chunk = level.getChunkAt(soil);
+        chunk.initializeLightSources();
+        var engine = level.getChunkSource().getLightEngine();
+        engine.updateSectionStatus(net.minecraft.core.SectionPos.of(soil), chunk.getSection(chunk.getSectionIndex(soil.getY())).hasOnlyAir());
+        engine.propagateLightSources(chunk.getPos());
+        engine.checkBlock(soil);
     }
     private static String xyz(BlockPos p) { return p.getX() + " " + p.getY() + " " + p.getZ(); }
 

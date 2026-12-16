@@ -13,7 +13,7 @@ from urllib.parse import unquote
 
 # Same source-qualified runtime binary as the strict selector/LVT checker.
 # Historical October receipts remain tied to their original checker revision.
-SHIPPING = "8255fc905cd3189208890b0906a0698049492550d306d1a1a04544527bf09a9b"
+SHIPPING = "71e2a8d4199a51e332f4093dfc6c6142b6ba994421de4f88bca6e60385587084"
 DESIGN = "fff6fee4403f625571a5494543a7386622b850f77abd79174b01dc7c3bc50000"
 MUSTARD = "better_spicy_farmers:wild_mustard"
 CROP = {"name": "better_spicy_farmers:mustard_plant", "properties": {"age": "3", "leaf_taken": "false"}}
