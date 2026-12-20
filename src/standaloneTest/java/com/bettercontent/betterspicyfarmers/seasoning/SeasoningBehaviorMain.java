@@ -1,7 +1,7 @@
 package com.bettercontent.betterspicyfarmers.seasoning;
 
 import com.bettercontent.betterspicyfarmers.inference.RecipeGraph;
-import com.bettercontent.betterspicyfarmers.integration.diet.SpiceResult;
+import com.bettercontent.betterspicyfarmers.core.SpiceMath;
 import java.util.*;
 
 /** Runs the actual dependency-free production algorithms, not a Python reimplementation. */
@@ -77,14 +77,12 @@ public final class SeasoningBehaviorMain {
         close(0,RecipeGraph.resolve(roots,routes).get("chopped"),"new plain alternate route invalidates");
         invalid(() -> RecipeGraph.resolve(Map.of("bad",Double.POSITIVE_INFINITY),List.of()));
         invalid(() -> recipe("bad",0,ingredient("chilli")));
-        Map<String,Float> original=new HashMap<>(Map.of("grain",.37F,"fruit",.19F,"spice",.77F));
-        var decorated=SpiceResult.decorate(original,"spice"::equals,"spice",2,true);
-        check(decorated.get("grain").equals(.37F) && decorated.get("fruit").equals(.19F),"already grouped nonSpice untouched");
-        check(decorated.get("spice").equals(.4F),"one .2/unit award");
-        check(decorated.equals(SpiceResult.decorate(decorated,"spice"::equals,"spice",2,true)),"idempotent no double award");
-        check(original.get("spice").equals(.77F),"caller not mutated");
-        check(!SpiceResult.decorate(original,"spice"::equals,"spice",2,false).containsKey("spice"),"creative spectator excluded");
-        check(!SpiceResult.decorate(original,"spice"::equals,"spice",0,true).containsKey("spice"),"plain route no spice");
+        close(.4, SpiceMath.dietGain(2), "paid heat per unit");
+        close(0, SpiceMath.dietGain(0), "plain serving cannot grant heat");
+        close(1, SpiceMath.dietGain(10), "heat remains bounded");
+        close(SpiceMath.dietGain(1), SpiceMath.dietGain(.25) + SpiceMath.dietGain(.75), "partial doses conserve heat");
+        invalid(() -> SpiceMath.dietGain(-1));
+        invalid(() -> SpiceMath.dietGain(Double.NaN));
         System.out.println("Seasoning production behavioral suite PASS assertions="+assertions);
     }
     public static void main(String[] args) { runAll(); }

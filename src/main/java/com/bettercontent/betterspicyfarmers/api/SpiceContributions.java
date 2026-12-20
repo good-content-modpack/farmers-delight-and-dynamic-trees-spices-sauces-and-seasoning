@@ -8,23 +8,22 @@ import com.bettercontent.betterspicyfarmers.runtime.SpiceRuntimeConfig;
 public final class SpiceContributions {
     private SpiceContributions() {}
 
-    public record Effects(double mining, double movement, double resourceSavings,
+    public record Effects(double mining, double movement,
                           double miningCap, double movementCap, double hpPerUnit, double hpCap) {
         public Effects {
-            for (double value : new double[]{mining, movement, resourceSavings,
+            for (double value : new double[]{mining, movement,
                     miningCap, movementCap, hpPerUnit, hpCap})
                 if (!Double.isFinite(value) || value < 0)
                     throw new IllegalArgumentException("Invalid Spice effect contribution");
         }
     }
 
-    public static Effects forNutrition(double spice, double carbAmplification) {
+    public static Effects forNutrition(double spice, double amplification) {
         if (!Double.isFinite(spice) || spice < 0 || spice > 1
-                || !Double.isFinite(carbAmplification) || carbAmplification < 0)
-            throw new IllegalArgumentException("Invalid Spice/Carbs levels");
-        return new Effects(SpiceRuntimeConfig.miningBonus(spice, carbAmplification),
-                SpiceRuntimeConfig.movementBonus(spice, carbAmplification),
-                Math.min(.85, .50 * spice * carbAmplification),
+                || !Double.isFinite(amplification) || amplification < 0)
+            throw new IllegalArgumentException("Invalid Spice/Sugar levels");
+        return new Effects(SpiceRuntimeConfig.miningBonus(spice, amplification),
+                SpiceRuntimeConfig.movementBonus(spice, amplification),
                 SpiceRuntimeConfig.miningCap(), SpiceRuntimeConfig.movementCap(),
                 SpiceRuntimeConfig.hpPerUnit(), SpiceRuntimeConfig.hpCap());
     }
@@ -54,25 +53,11 @@ public final class SpiceContributions {
             }
             @Override public double dietGain(double paidUnits) { return SpiceContributions.dietGain(paidUnits); }
             @Override public com.bettercontent.bettersurvivalphysiology.api.SpiceEffects.Terms terms(
-                    double spiceLevel, double carbAmplification) {
-                var terms = forNutrition(spiceLevel, carbAmplification);
+                    double spiceLevel, double amplification) {
+                var terms = forNutrition(spiceLevel, amplification);
                 return new com.bettercontent.bettersurvivalphysiology.api.SpiceEffects.Terms(
-                        terms.mining(), terms.movement(), terms.resourceSavings(),
+                        terms.mining(), terms.movement(),
                         terms.miningCap(), terms.movementCap(), terms.hpPerUnit(), terms.hpCap());
-            }
-            @Override public void activateEndurance(net.minecraft.server.level.ServerPlayer player,
-                    com.bettercontent.bettersurvivalphysiology.metabolism.MetabolicState state,
-                    com.bettercontent.bettersurvivalphysiology.nutrition.NutritionSnapshot nutrition) {
-                if (nutrition.spice() < com.bettercontent.bettersurvivalphysiology.config.SalienceConfig.FOURTH
-                        || state.enduranceReserveCooldown > 0) return;
-                if (player.getFoodData().getFoodLevel() <= 2
-                        || com.bettercontent.bettersurvivalphysiology.compat.ThirstCompat.isLow(player)
-                        || com.bettercontent.bettersurvivalphysiology.compat.EpicFightCompat.isStaminaBelow(player, .10)) {
-                    state.enduranceReserveTicks = (int) (10 * 20 *
-                            com.bettercontent.bettersurvivalphysiology.metabolism.MetabolicMath.amplification(nutrition.carbs()));
-                    state.enduranceReserveCooldown = 2 * 60 * 20;
-                    com.bettercontent.bettersurvivalphysiology.runtime.SalienceEvents.deepReserveActivated(player);
-                }
             }
             @Override public boolean isConsumption(net.minecraft.world.damagesource.DamageSource source) {
                 return com.bettercontent.betterspicyfarmers.runtime.SpiceRuntime.isConsumption(source);

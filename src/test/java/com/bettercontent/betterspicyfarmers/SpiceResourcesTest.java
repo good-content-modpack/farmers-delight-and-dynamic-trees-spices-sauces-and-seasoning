@@ -47,12 +47,9 @@ final class SpiceResourcesTest {
         assertEquals("dynamictrees:voluntary_seed_drop_chance", condition.get("condition").getAsString());
         assertEquals(1.0, condition.get("rarity").getAsDouble());
     }
-    @Test void actualDataDeclaresDietAppendAndFullSeasonalRootCoverage() {
-        var spice = json("data/diet/diet/groups/spice.json");
-        assertEquals(0, spice.get("default_value").getAsDouble(), "Spice must not inherit Earth");
-        var suite = json("data/better_spicy_farmers/diet/suites/builtin.json");
-        assertFalse(suite.get("replace").getAsBoolean());
-        assertTrue(suite.getAsJsonArray("groups").toString().contains("spice"));
+    @Test void actualDataLeavesDietAloneAndHasFullSeasonalRootCoverage() {
+        assertNull(getClass().getResource("/data/diet/diet/groups/spice.json"));
+        assertNull(getClass().getResource("/data/better_spicy_farmers/diet/suites/builtin.json"));
         for (String season : List.of("spring", "autumn")) {
             String text = json("data/sereneseasons/tags/blocks/" + season + "_crops.json").getAsJsonArray("values").toString();
             for (String plant : List.of("chilli", "black_pepper", "wasabi", "horseradish", "mustard", "ginger", "garlic", "onion", "sichuan_pepper"))

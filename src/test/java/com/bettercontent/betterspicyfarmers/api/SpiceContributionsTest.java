@@ -10,8 +10,8 @@ class SpiceContributionsTest {
         var result = SpiceContributions.forNutrition(spice, amp);
         assertEquals(com.bettercontent.betterspicyfarmers.runtime.SpiceRuntimeConfig.miningBonus(spice, amp), result.mining());
         assertEquals(com.bettercontent.betterspicyfarmers.runtime.SpiceRuntimeConfig.movementBonus(spice, amp), result.movement());
-        assertEquals(Math.min(.85, .50 * spice * amp), result.resourceSavings(), 1e-12);
-        assertEquals(.85, SpiceContributions.forNutrition(1, 2).resourceSavings(), 1e-12);
+        assertEquals(result.miningCap(), SpiceContributions.forNutrition(1, 2).mining(), 1e-12);
+        assertEquals(result.movementCap(), SpiceContributions.forNutrition(1, 2).movement(), 1e-12);
         assertEquals(com.bettercontent.betterspicyfarmers.runtime.SpiceRuntimeConfig.miningCap(), result.miningCap());
         assertEquals(com.bettercontent.betterspicyfarmers.runtime.SpiceRuntimeConfig.movementCap(), result.movementCap());
         assertEquals(com.bettercontent.betterspicyfarmers.runtime.SpiceRuntimeConfig.hpPerUnit(), result.hpPerUnit());
@@ -24,6 +24,6 @@ class SpiceContributionsTest {
         assertThrows(IllegalArgumentException.class, () -> SpiceContributions.forNutrition(.5, -1));
         assertThrows(IllegalArgumentException.class, () -> SpiceContributions.dietGain(Double.POSITIVE_INFINITY));
         assertThrows(IllegalArgumentException.class, () -> SpiceContributions.dietGain(-1));
-        assertThrows(IllegalArgumentException.class, () -> new SpiceContributions.Effects(0, Double.NaN, 0, 0, 0, 0, 0));
+        assertThrows(IllegalArgumentException.class, () -> new SpiceContributions.Effects(0, Double.NaN, 0, 0, 0, 0));
     }
 }

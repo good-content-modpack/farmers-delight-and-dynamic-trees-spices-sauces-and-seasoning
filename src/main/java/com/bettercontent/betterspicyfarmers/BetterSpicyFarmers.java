@@ -2,7 +2,6 @@ package com.bettercontent.betterspicyfarmers;
 
 import com.bettercontent.betterspicyfarmers.cultivation.CultivationContent;
 import com.bettercontent.betterspicyfarmers.data.SpiceData;
-import com.bettercontent.betterspicyfarmers.integration.diet.DietIntegration;
 import com.bettercontent.betterspicyfarmers.kettle.KettleContent;
 import com.bettercontent.betterspicyfarmers.runtime.SpiceRuntime;
 import com.bettercontent.betterspicyfarmers.sauce.SauceContent;
@@ -37,7 +36,6 @@ public final class BetterSpicyFarmers {
     }
 
     private void commonSetup(FMLCommonSetupEvent event) {
-        if (ModList.get().isLoaded("diet")) event.enqueueWork(DietIntegration::register);
         // Temporary source-cutover guard: the existing Cooking JAR owns these same KC hooks.
         // Retirement removes Cooking atomically; this guard is removed or replaced by a
         // visible incompatibility error at the final active-mod gate.

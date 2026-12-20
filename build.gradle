@@ -94,7 +94,7 @@ def kaleidoscopeDependency = "bettercontent.kc.local:kaleidoscope-cookery:${kale
 def physiologyRoot = file('../better-survival-physiology')
 def physiologyManifest = file('docs/physiology-source-api-manifest.sha256')
 def hashBytes = { bytes -> java.security.MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString() }
-if (!physiologyManifest.isFile() || hashBytes(physiologyManifest.bytes) != '4181b09b074b07761ceee5b5998baff3c03cf7fd03e2df81bc24836f5ce7b557')
+if (!physiologyManifest.isFile() || hashBytes(physiologyManifest.bytes) != 'c2eee3c1b36233dfefe3cc9f7a613207e42574fd7c0cf16228e9d65ff27402e9')
     throw new GradleException('Missing/unreviewed source-built Physiology API manifest')
 physiologyManifest.eachLine { line ->
     if (line && !line.startsWith('#')) {

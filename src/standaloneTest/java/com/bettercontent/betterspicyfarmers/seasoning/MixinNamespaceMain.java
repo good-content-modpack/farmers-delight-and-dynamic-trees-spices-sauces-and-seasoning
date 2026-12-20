@@ -19,8 +19,7 @@ public final class MixinNamespaceMain {
         assertions=0;
         List<JsonObject> configs=List.of(configuration("better_spicy_farmers.diet.mixins.json"),configuration("better_spicy_farmers.seasoning.mixins.json"));
         List<String> support=List.of(
-                "com.bettercontent.betterspicyfarmers.integration.diet.DietIntegration",
-                "com.bettercontent.betterspicyfarmers.integration.diet.SpiceResult",
+                "com.bettercontent.betterspicyfarmers.core.SpiceMath",
                 "com.bettercontent.betterspicyfarmers.integration.diet.DietMixinPlugin",
                 "com.bettercontent.betterspicyfarmers.seasoning.SeasoningMixinPlugin",
                 "com.bettercontent.betterspicyfarmers.seasoning.PlacedFoodAdapters",
@@ -46,8 +45,8 @@ public final class MixinNamespaceMain {
             }
         }
         check(configs.get(0).get("package").getAsString().equals("com.bettercontent.betterspicyfarmers.integration.diet.mixin"),"Diet exclusion narrowed to actual mixin-only subpackage");
-        check(registered.contains("com.bettercontent.betterspicyfarmers.integration.diet.mixin.DietApiMixin"),"Diet API mixin retained");
-        check(registered.contains("com.bettercontent.betterspicyfarmers.integration.diet.mixin.DietTrackerMixin"),"Diet tracker mixin retained");
+        check(!registered.contains("com.bettercontent.betterspicyfarmers.integration.diet.mixin.DietApiMixin"),"No Diet result decoration");
+        check(!registered.contains("com.bettercontent.betterspicyfarmers.integration.diet.mixin.DietTrackerMixin"),"No Spice tracker mutation");
         check(registered.contains("com.bettercontent.betterspicyfarmers.integration.diet.mixin.DietFinishMixin"),"Diet paid-finish mixin retained");
         System.out.println("Mixin configuration/class namespace suite PASS assertions="+assertions);
     }
