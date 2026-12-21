@@ -3,7 +3,6 @@ package com.bettercontent.betterspicyfarmers.seasoning;
 import com.bettercontent.betterspicyfarmers.api.*;
 import com.bettercontent.betterspicyfarmers.runtime.*;
 import com.illusivesoulworks.diet.api.DietApi;
-import com.illusivesoulworks.diet.api.DietEvent;
 import com.illusivesoulworks.diet.api.type.IDietTracker;
 import com.illusivesoulworks.diet.common.capability.DietCapability;
 import com.mojang.authlib.GameProfile;
@@ -63,7 +62,7 @@ public final class PaidServingGameTests {
             }
             h.assertTrue(mb==0 && h.getLevel().getBlockState(pos).isAir(),"all250mB paid once and cake removed");
             h.assertTrue(f.observer.finishes==7 && f.observer.hits==7,"seven native completed bites, seven native Spice hurts");
-            near(h,f.observer.awarded,.2*(plain+4),"whole cake total native Spice award");
+            near(h,f.observer.completedUnits,plain+4,"whole cake conserves intrinsic and sauce units");
             f.succeed();
         });
     }
@@ -81,10 +80,10 @@ public final class PaidServingGameTests {
                 h.assertTrue(PlacedFoodAdapters.remaining(h.getLevel().getBlockState(pos))==left-1,"native pie removes one bite");
             }
             h.assertTrue(h.getLevel().getBlockState(pos).isAir(),"last native pie bite removes block");
-            near(h,f.observer.awarded,.2*(count*intrinsic+4),"full pie Spice award conserves250mB");
+            near(h,f.observer.completedUnits,count*intrinsic+4,"full pie conserves intrinsic and sauce units");
             BlockPos cut=f.place(block,100,new BlockPos(9,2,4));
             f.player.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(ModItems.IRON_KNIFE.get()));
-            double health=f.player.getHealth(),spice=f.tracker.getValue("spice"); int hits=f.observer.hits,finishes=f.observer.finishes;
+            double health=f.player.getHealth(); var diet=Map.copyOf(f.tracker.getValues()); int hits=f.observer.hits,finishes=f.observer.finishes;
             for(int left=count;left>0;left--) {
                 h.assertTrue(f.click(cut).consumesAction(),"real tagged knife extracts one native pie slice");
                 ledger(h,cut,left-1,25*(left-1));
@@ -94,7 +93,7 @@ public final class PaidServingGameTests {
             for(var drop:drops) { items+=drop.getItem().getCount(); total+=drop.getItem().getCount()*SeasoningNbt.read(drop.getItem()).orElseThrow().totalMb(); }
             h.assertTrue(items==4 && total==100,"native knife drops four exact slices, conserving100mB");
             near(h,f.player.getHealth(),health,"extraction is not eating and never charges HP");
-            near(h,f.tracker.getValue("spice"),spice,"extraction never awards Spice");
+            h.assertTrue(diet.equals(f.tracker.getValues()),"knife extraction changes no nutrition group");
             h.assertTrue(f.observer.hits==hits && f.observer.finishes==finishes,"knife extraction emits no paid-completion/hurt");
             f.succeed();
         });
@@ -117,19 +116,19 @@ public final class PaidServingGameTests {
             f.succeed(); return;
         }
         ledger(h,pos,left,mb); int portion=mb/left;
-        float health=f.player.getHealth(); double spice=f.tracker.getValue("spice"); int finishes=f.observer.finishes,hits=f.observer.hits;
+        float health=f.player.getHealth(); var diet=Map.copyOf(f.tracker.getValues()); int finishes=f.observer.finishes,hits=f.observer.hits;
         h.assertTrue(f.player.getMainHandItem().is(Items.BOWL) && f.player.getMainHandItem().getCount()==1,"exactly one vessel offered");
         h.assertTrue(f.click(pos).consumesAction(),"actual bowl/feast transaction accepted");
         ItemStack serving=f.player.getMainHandItem();
         h.assertTrue(!serving.is(Items.BOWL) && serving.getCount()==1 && SeasoningNbt.read(serving).orElseThrow().totalMb()==portion,"one vessel becomes one correctly seasoned native plate");
         ledger(h,pos,left-1,mb-portion);
-        near(h,f.player.getHealth(),health,"feast extraction alone has no HP cost"); near(h,f.tracker.getValue("spice"),spice,"feast extraction alone has no award");
+        near(h,f.player.getHealth(),health,"feast extraction alone has no HP cost");
+        h.assertTrue(diet.equals(f.tracker.getValues()),"feast extraction changes no nutrition group");
         h.assertTrue(f.observer.finishes==finishes && f.observer.hits==hits,"no synthetic completion on extraction");
         // Inspect an unseasoned copy only to prove the original food/group result is preserved.
         ItemStack plain=serving.copy(); plain.removeTagKey(SeasoningNbt.KEY);
         var original=DietApi.getInstance().get(f.player,plain).get(); var seasoned=DietApi.getInstance().get(f.player,serving).get();
-        for(var entry:original.entrySet()) if(!entry.getKey().getName().equals("spice"))
-            h.assertTrue(Objects.equals(entry.getValue(),seasoned.get(entry.getKey())),"native plate retains every existing non-Spice group");
+        h.assertTrue(original.equals(seasoned),"seasoned plate retains the complete plain nutrition result");
         double units=SpiceApi.resolveUnits(f.player,plain)+portion*PER_MB;
         f.player.getFoodData().setFoodLevel(20); f.player.getFoodData().setSaturation(20); f.observer.arm(units);
         serving.use(h.getLevel(),f.player,InteractionHand.MAIN_HAND);
@@ -163,9 +162,11 @@ public final class PaidServingGameTests {
             f.after(65,() -> {
                 DamageSource source=new DamageSource(h.getLevel().registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(SpiceRuntime.CONSUMPTION));
                 h.assertTrue(f.player.gameMode.getGameModeForPlayer()==GameType.SURVIVAL && !f.player.isInvulnerableTo(source),"real survival player naturally left native spawn protection");
-                f.tracker.initSuite(); f.tracker.setValue("spice",0);
+                f.tracker.initSuite();
+                h.assertTrue(f.tracker.getValues().size()==5 && !f.tracker.getValues().containsKey("spice"),"five Diet groups, no Spice meter");
                 f.player.getFoodData().setFoodLevel(20); f.player.getFoodData().setSaturation(20);
-                test.accept(f);
+                // Let native Diet observe the cap before the first bite, not the fixture's 10 -> 20 setup change.
+                f.after(2,() -> test.accept(f));
             });
         });
     }
@@ -211,13 +212,12 @@ public final class PaidServingGameTests {
     }
     /** Observation only; never changes/cancels an event, timer, food, HP or Diet value. */
     public static final class BoundaryObserver {
-        final Fixture fixture; int finishes,hits,startFinishes,startHits; double expected,dietBefore=Double.NaN,healthBefore=Double.NaN,awarded; boolean armed;
+        final Fixture fixture; int finishes,hits,startFinishes,startHits; double expected,healthBefore=Double.NaN,completedUnits; boolean armed;
+        Map<String,Float> dietBefore;
         BoundaryObserver(Fixture f) { fixture=f; }
         void arm(double units) {
-            fixture.helper.assertTrue(!armed,"previous paid boundary completed"); expected=units; dietBefore=healthBefore=Double.NaN; startFinishes=finishes; startHits=hits; armed=true;
-        }
-        @SubscribeEvent(priority=EventPriority.HIGHEST) public void consuming(DietEvent.ConsumeItemStack event) {
-            if(event.getEntity()==fixture.player && armed && Double.isNaN(dietBefore)) dietBefore=fixture.tracker.getValue("spice");
+            fixture.helper.assertTrue(!armed,"previous paid boundary completed"); expected=units; healthBefore=Double.NaN; startFinishes=finishes; startHits=hits; armed=true;
+            dietBefore=Map.copyOf(fixture.tracker.getValues());
         }
         @SubscribeEvent(priority=EventPriority.HIGHEST) public void finishing(LivingEntityUseItemEvent.Finish event) {
             if(event.getEntity()==fixture.player && armed) healthBefore=fixture.player.getHealth();
@@ -231,11 +231,11 @@ public final class PaidServingGameTests {
         @SubscribeEvent(priority=EventPriority.LOWEST) public void finished(LivingEntityUseItemEvent.Finish event) {
             if(event.getEntity()!=fixture.player) return; finishes++;
             fixture.helper.assertTrue(armed,"native completion belongs to exactly one expected physical serving");
-            near(fixture.helper,SpiceApi.resolveUnits(fixture.player,event.getItem()),expected,"actual native Finish carries exact scoped serving units");
+            double units=SpiceApi.resolveUnits(fixture.player,event.getItem());
+            near(fixture.helper,units,expected,"actual native Finish carries exact scoped serving units");
+            completedUnits+=units;
             near(fixture.helper,healthBefore-fixture.player.getHealth(),SpiceRuntimeConfig.hpCost(expected),"paid native boundary HP delta, independent of earlier ordinary healing");
-            fixture.helper.assertTrue(Double.isFinite(dietBefore),"actual native Diet intake event observed before award");
-            double gain=fixture.tracker.getValue("spice")-dietBefore;
-            near(fixture.helper,gain,.2*expected,"exactly one .2/unit native Spice award across FoodData+Finish"); awarded+=gain;
+            fixture.helper.assertTrue(dietBefore.equals(fixture.tracker.getValues()),"full-hunger serving charges Spice HP without a Diet gain");
         }
         void completed() {
             fixture.helper.assertTrue(armed && finishes==startFinishes+1 && hits==startHits+1,"one native Finish and one native hurt per paid portion");
