@@ -5,9 +5,9 @@ license="AGPL-3.0-or-later"
 [[mods]]
 modId="better_spicy_farmers"
 version="${version}"
-displayName="Better Spicy Farmers"
-authors="Better Content"
-description='''Distinctive spice cultivation, bottled sauce and food seasoning for Better Content.'''
+displayName="Spices, Sauces & Seasoning"
+authors="Good Content"
+description='''Distinctive spice cultivation, bottled sauce and food seasoning for Good Content.'''
 
 [[dependencies.better_spicy_farmers]]
 modId="forge"
