@@ -1,4 +1,4 @@
-# Better Spicy Farmers — source/native playtest qualification inventory
+# Spices, Sauces & Seasoning — source/native playtest qualification inventory
 
 **Status:** source-level inventory, not certification of a shipped binary. The friends' Lineage world has not started. Build 69 is an obsolete *candidate reference*, not evidence that this changed source matches its staged jar. The bottled-sauce work has scoped disposable native and local tests authorized by the user, including a complete 74/74 source-native pass, but **no packaged candidate, pack run, existing-world acceptance, or human playtest**. The isolated EMI-enabled production client and root-attested two-JVM kettle restart receipts are narrower evidence. Preserve failed logs in `/home/dev/.tmp/sauce-implementation/`; compare source and dependency hashes before attributing any result to a candidate.
 
