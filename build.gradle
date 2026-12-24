@@ -252,6 +252,6 @@ jar {
     reproducibleFileOrder = true
     // MixinGradle's addMixinsToJar already packages the generated refmap exactly once.
     manifest { attributes('MixinConfigs': 'better_spicy_farmers.runtime.mixins.json,better_spicy_farmers.diet.mixins.json,better_spicy_farmers.seasoning.mixins.json',
-            'Implementation-Title': 'Spices, Sauces & Seasoning', 'Implementation-Version': project.version) }
+            'Implementation-Title': "Farmer's Delight & Dynamic Trees: Spices, Sauces & Seasoning", 'Implementation-Version': project.version) }
     finalizedBy 'reobfJar'
 }

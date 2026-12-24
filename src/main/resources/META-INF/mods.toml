@@ -5,7 +5,7 @@ license="AGPL-3.0-or-later"
 [[mods]]
 modId="better_spicy_farmers"
 version="${version}"
-displayName="Spices, Sauces & Seasoning"
+displayName="Farmer's Delight & Dynamic Trees: Spices, Sauces & Seasoning"
 authors="Good Content"
 description='''Distinctive spice cultivation, bottled sauce and food seasoning for Good Content.'''
 
