@@ -3,63 +3,63 @@ loaderVersion="[47,)"
 license="AGPL-3.0-or-later"
 
 [[mods]]
-modId="better_spicy_farmers"
+modId="spices_and_seasoning"
 version="${version}"
 displayName="Farmer's Delight & Dynamic Trees: Spices, Sauces & Seasoning"
 authors="Good Content"
 description='''Distinctive spice cultivation, bottled sauce and food seasoning for Good Content.'''
 
-[[dependencies.better_spicy_farmers]]
+[[dependencies.spices_and_seasoning]]
 modId="forge"
 mandatory=true
 versionRange="[47.4.22,48)"
 ordering="NONE"
 side="BOTH"
 
-[[dependencies.better_spicy_farmers]]
+[[dependencies.spices_and_seasoning]]
 modId="minecraft"
 mandatory=true
 versionRange="[1.20.1,1.21)"
 ordering="NONE"
 side="BOTH"
 
-[[dependencies.better_spicy_farmers]]
+[[dependencies.spices_and_seasoning]]
 modId="farmersdelight"
 mandatory=true
 versionRange="[1.20.1-1.3.4,1.20.1-1.4)"
 ordering="AFTER"
 side="BOTH"
 
-[[dependencies.better_spicy_farmers]]
+[[dependencies.spices_and_seasoning]]
 modId="dynamictrees"
 mandatory=true
 versionRange="[1.20.1-1.4.11,1.20.1-1.5.0)"
 ordering="AFTER"
 side="BOTH"
 
-[[dependencies.better_spicy_farmers]]
+[[dependencies.spices_and_seasoning]]
 modId="sereneseasons"
 mandatory=false
 versionRange="[9.1.0.2,10)"
 ordering="AFTER"
 side="BOTH"
 
-[[dependencies.better_spicy_farmers]]
+[[dependencies.spices_and_seasoning]]
 modId="create"
 mandatory=false
 versionRange="[6.0.8,7)"
 ordering="AFTER"
 side="BOTH"
 
-[[dependencies.better_spicy_farmers]]
+[[dependencies.spices_and_seasoning]]
 modId="diet"
 mandatory=false
 versionRange="[2.1.1,3)"
 ordering="AFTER"
 side="BOTH"
 
-[[dependencies.better_spicy_farmers]]
-modId="better_survival_physiology"
+[[dependencies.spices_and_seasoning]]
+modId="nutrition_and_metabolism"
 mandatory=false
 versionRange="[0.1.1,)"
 ordering="AFTER"

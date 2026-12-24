@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:campfire_cooking",
+  "ingredient": {
+    "item": "spices_and_seasoning:pepper_berries"
+  },
+  "result": "spices_and_seasoning:black_pepper",
+  "experience": 0.0,
+  "cookingtime": 1200
+}

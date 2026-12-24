@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "spices_and_seasoning:item/kettle_recovery_flask"
+  }
+}

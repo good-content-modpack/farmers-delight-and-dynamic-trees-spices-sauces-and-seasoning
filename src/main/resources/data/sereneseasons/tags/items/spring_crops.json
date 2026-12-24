@@ -1,17 +1,17 @@
 {
   "replace": false,
   "values": [
-    "better_spicy_farmers:chilli_seeds",
-    "better_spicy_farmers:pepper_berries",
-    "better_spicy_farmers:wasabi_offset",
-    "better_spicy_farmers:horseradish_crown",
-    "better_spicy_farmers:mustard_seeds",
-    "better_spicy_farmers:ginger",
-    "better_spicy_farmers:garlic_clove",
-    "better_spicy_farmers:onion_seeds",
-    "better_spicy_farmers:sichuan_pepper_seeds",
+    "spices_and_seasoning:chilli_seeds",
+    "spices_and_seasoning:pepper_berries",
+    "spices_and_seasoning:wasabi_offset",
+    "spices_and_seasoning:horseradish_crown",
+    "spices_and_seasoning:mustard_seeds",
+    "spices_and_seasoning:ginger",
+    "spices_and_seasoning:garlic_clove",
+    "spices_and_seasoning:onion_seeds",
+    "spices_and_seasoning:sichuan_pepper_seeds",
     {
-      "id": "#better_spicy_farmers:tree_spring_crops",
+      "id": "#spices_and_seasoning:tree_spring_crops",
       "required": false
     }
   ]

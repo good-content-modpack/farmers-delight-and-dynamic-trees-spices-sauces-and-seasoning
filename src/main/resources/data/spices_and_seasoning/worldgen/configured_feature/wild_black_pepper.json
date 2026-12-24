@@ -1,0 +1,15 @@
+{
+  "type": "spices_and_seasoning:wild_spice",
+  "config": {
+    "to_place": {
+      "type": "minecraft:simple_state_provider",
+      "state": {
+        "Name": "spices_and_seasoning:black_pepper_plant",
+        "Properties": {
+          "age": "3",
+          "leaf_taken": "false"
+        }
+      }
+    }
+  }
+}

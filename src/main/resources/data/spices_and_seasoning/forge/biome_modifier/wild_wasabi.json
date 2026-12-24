@@ -1,0 +1,8 @@
+{
+  "type": "forge:add_features",
+  "biomes": "#spices_and_seasoning:wild_wasabi",
+  "features": [
+    "spices_and_seasoning:wild_wasabi"
+  ],
+  "step": "vegetal_decoration"
+}

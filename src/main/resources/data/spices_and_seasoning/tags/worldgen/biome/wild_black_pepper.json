@@ -1,0 +1,10 @@
+{
+  "replace": false,
+  "values": [
+    "#minecraft:is_jungle",
+    {
+      "id": "#spices_and_seasoning:additional_wild_black_pepper",
+      "required": false
+    }
+  ]
+}

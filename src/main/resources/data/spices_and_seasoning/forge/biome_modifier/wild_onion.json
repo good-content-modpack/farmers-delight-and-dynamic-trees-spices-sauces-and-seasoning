@@ -1,0 +1,8 @@
+{
+  "type": "forge:add_features",
+  "biomes": "#spices_and_seasoning:wild_onion",
+  "features": [
+    "spices_and_seasoning:wild_onion"
+  ],
+  "step": "vegetal_decoration"
+}

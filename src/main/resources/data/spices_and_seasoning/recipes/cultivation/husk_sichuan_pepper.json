@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {
+      "item": "spices_and_seasoning:sichuan_pepper_fruit"
+    }
+  ],
+  "result": {
+    "item": "spices_and_seasoning:sichuan_pepper_husks",
+    "count": 1
+  }
+}

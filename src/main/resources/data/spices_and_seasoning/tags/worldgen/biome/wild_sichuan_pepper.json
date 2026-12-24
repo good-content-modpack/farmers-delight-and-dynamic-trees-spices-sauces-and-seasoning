@@ -1,0 +1,12 @@
+{
+  "replace": false,
+  "values": [
+    "#minecraft:is_mountain",
+    "minecraft:windswept_hills",
+    "minecraft:meadow",
+    {
+      "id": "#spices_and_seasoning:additional_wild_sichuan_pepper",
+      "required": false
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {
+      "item": "spices_and_seasoning:black_pepper"
+    },
+    {
+      "item": "spices_and_seasoning:spice_mortar"
+    }
+  ],
+  "result": {
+    "item": "spices_and_seasoning:ground_black_pepper",
+    "count": 2
+  }
+}

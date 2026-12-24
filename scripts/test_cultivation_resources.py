@@ -5,7 +5,7 @@ from pathlib import Path
 import unittest
 from types import SimpleNamespace
 RES=Path(__file__).resolve().parents[1]/'src/main/resources'
-MOD='better_spicy_farmers'
+MOD='spices_and_seasoning'
 data=SimpleNamespace(
     plants=['chilli','black_pepper','wasabi','horseradish','mustard','ginger','garlic','onion','sichuan_pepper'],
     propagules=['chilli_seeds','pepper_berries','wasabi_offset','horseradish_crown','mustard_seeds','ginger','garlic_clove','onion_seeds','sichuan_pepper_seeds'],

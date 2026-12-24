@@ -4,9 +4,9 @@ plugins {
     id 'org.spongepowered.mixin' version '0.7.38'
 }
 
-group = 'com.bettercontent'
+group = 'com.goodcontent'
 version = '0.1.0'
-base { archivesName = 'better-spicy-farmers' }
+base { archivesName = 'farmers-delight-and-dynamic-trees-spices-sauces-and-seasoning' }
 java { toolchain.languageVersion = JavaLanguageVersion.of(17) }
 
 sourceSets {
@@ -38,18 +38,18 @@ minecraft {
             property 'forge.logging.console.level', 'info'
             property 'mixin.env.remapRefMap', 'true'
             property 'mixin.env.refMapRemappingFile', "${projectDir}/build/createSrgToMcp/output.srg"
-            mods { better_spicy_farmers { source sourceSets.main } }
+            mods { spices_and_seasoning { source sourceSets.main } }
         }
         client { workingDirectory project.file('run/client') }
         server {
             workingDirectory lifecyclePhase == null ? project.file('run/server') : lifecycleRun.get().asFile
             if (lifecyclePhase != null) {
                 if (!(lifecyclePhase in ['prepare','resume'])) throw new GradleException('Invalid lifecycle phase')
-                property 'better_spicy_farmers.kettle.lifecycle.attempt', attemptId
-                property 'better_spicy_farmers.kettle.lifecycle.phase', lifecyclePhase
-                property 'better_spicy_farmers.kettle.lifecycle.receipts',
+                property 'spices_and_seasoning.kettle.lifecycle.attempt', attemptId
+                property 'spices_and_seasoning.kettle.lifecycle.phase', lifecyclePhase
+                property 'spices_and_seasoning.kettle.lifecycle.receipts',
                         new File(lifecycleRun.get().asFile,'receipts').absolutePath
-                mods { better_spicy_farmers { source sourceSets.nativeFixture } }
+                mods { spices_and_seasoning { source sourceSets.nativeFixture } }
             }
             args '--nogui'
         }
@@ -57,10 +57,10 @@ minecraft {
             def selectedFixtureRun = omitCreateRuntime ? noCreateRun : nativeRun
             workingDirectory selectedFixtureRun.get().asFile
             jvmArgs '-Xmx2G', '-XX:ActiveProcessorCount=2', '-Djava.io.tmpdir=/home/dev/.tmp'
-            property 'forge.enabledGameTestNamespaces', 'better_spicy_farmers'
+            property 'forge.enabledGameTestNamespaces', 'spices_and_seasoning'
             property 'forge.enableGameTest', 'true'
             property 'forge.gameTestServer', 'true'
-            mods { better_spicy_farmers { source omitCreateRuntime ? sourceSets.noCreateFixture : sourceSets.nativeFixture } }
+            mods { spices_and_seasoning { source omitCreateRuntime ? sourceSets.noCreateFixture : sourceSets.nativeFixture } }
             args '--nogui'
         }
         sauceClient {
@@ -87,11 +87,11 @@ if (!kaleidoscopeSnapshot.isFile()) {
     java.nio.file.Files.write(kaleidoscopeSnapshot.toPath(), kaleidoscopeBytes)
 } else if (!java.util.Arrays.equals(kaleidoscopeSnapshot.bytes, kaleidoscopeBytes))
     throw new GradleException("Corrupted immutable KC snapshot: ${kaleidoscopeSnapshot}")
-def kaleidoscopeDependency = "bettercontent.kc.local:kaleidoscope-cookery:${kaleidoscopeHash}"
+def kaleidoscopeDependency = "goodcontent.kc.local:kaleidoscope-cookery:${kaleidoscopeHash}"
 // Compile against source-built optional Physiology API, never bundle its classes.
 // This reviewed manifest binds source and API bytes together; a provider rebuild
 // requires a new manifest/review rather than silently substituting stale classes.
-def physiologyRoot = file('../better-survival-physiology')
+def physiologyRoot = file('../diet-nutrition-and-metabolism')
 def physiologyManifest = file('docs/physiology-source-api-manifest.sha256')
 def hashBytes = { bytes -> java.security.MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString() }
 if (!physiologyManifest.isFile() || hashBytes(physiologyManifest.bytes) != 'c2eee3c1b36233dfefe3cc9f7a613207e42574fd7c0cf16228e9d65ff27402e9')
@@ -104,10 +104,10 @@ physiologyManifest.eachLine { line ->
             throw new GradleException("Source-built Physiology API changed without review: ${input}")
     }
 }
-def physiologyClasses = file('../better-survival-physiology/build/classes/java/main')
+def physiologyClasses = file('../diet-nutrition-and-metabolism/build/classes/java/main')
 
 repositories {
-    flatDir { dirs kaleidoscopeDirectory; content { includeGroup('bettercontent.kc.local') } }
+    flatDir { dirs kaleidoscopeDirectory; content { includeGroup('goodcontent.kc.local') } }
     maven { url = 'https://maven.minecraftforge.net' }
     maven { url = 'https://cursemaven.com'; content { includeGroup 'curse.maven' } }
     maven { url = 'https://maven.createmod.net' }
@@ -148,10 +148,10 @@ dependencies {
 }
 
 mixin {
-    add sourceSets.main, 'better_spicy_farmers.refmap.json'
-    config 'better_spicy_farmers.runtime.mixins.json'
-    config 'better_spicy_farmers.diet.mixins.json'
-    config 'better_spicy_farmers.seasoning.mixins.json'
+    add sourceSets.main, 'spices_and_seasoning.refmap.json'
+    config 'spices_and_seasoning.runtime.mixins.json'
+    config 'spices_and_seasoning.diet.mixins.json'
+    config 'spices_and_seasoning.seasoning.mixins.json'
 }
 
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.release = 17 }
@@ -162,8 +162,8 @@ tasks.withType(Test).configureEach { useJUnitPlatform(); maxParallelForks = 1 }
 
 // Each module owns a language fragment; produce one deterministic translation table.
 tasks.register('mergeLanguage') {
-    def fragments = fileTree('src/main/resources/better_spicy_farmers/lang-parts') { include '*.json' }
-    def output = layout.buildDirectory.file('generated/lang/assets/better_spicy_farmers/lang/en_us.json')
+    def fragments = fileTree('src/main/resources/spices_and_seasoning/lang-parts') { include '*.json' }
+    def output = layout.buildDirectory.file('generated/lang/assets/spices_and_seasoning/lang/en_us.json')
     inputs.files(fragments)
     outputs.file(output)
     doLast {
@@ -184,7 +184,7 @@ tasks.register('mergeLanguage') {
 sourceSets.main.resources.srcDir layout.buildDirectory.dir('generated/lang')
 processResources {
     dependsOn tasks.named('mergeLanguage')
-    exclude 'better_spicy_farmers/lang-parts/**'
+    exclude 'spices_and_seasoning/lang-parts/**'
     inputs.property 'version', project.version
     filesMatching('META-INF/mods.toml') { expand 'version': project.version }
 }
@@ -251,7 +251,7 @@ jar {
     preserveFileTimestamps = false
     reproducibleFileOrder = true
     // MixinGradle's addMixinsToJar already packages the generated refmap exactly once.
-    manifest { attributes('MixinConfigs': 'better_spicy_farmers.runtime.mixins.json,better_spicy_farmers.diet.mixins.json,better_spicy_farmers.seasoning.mixins.json',
+    manifest { attributes('MixinConfigs': 'spices_and_seasoning.runtime.mixins.json,spices_and_seasoning.diet.mixins.json,spices_and_seasoning.seasoning.mixins.json',
             'Implementation-Title': "Farmer's Delight & Dynamic Trees: Spices, Sauces & Seasoning", 'Implementation-Version': project.version) }
     finalizedBy 'reobfJar'
 }

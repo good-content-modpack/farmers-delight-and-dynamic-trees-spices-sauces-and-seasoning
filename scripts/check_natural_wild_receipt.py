@@ -15,8 +15,8 @@ from urllib.parse import unquote
 # Historical October receipts remain tied to their original checker revision.
 SHIPPING = "71e2a8d4199a51e332f4093dfc6c6142b6ba994421de4f88bca6e60385587084"
 DESIGN = "fff6fee4403f625571a5494543a7386622b850f77abd79174b01dc7c3bc50000"
-MUSTARD = "better_spicy_farmers:wild_mustard"
-CROP = {"name": "better_spicy_farmers:mustard_plant", "properties": {"age": "3", "leaf_taken": "false"}}
+MUSTARD = "spices_and_seasoning:wild_mustard"
+CROP = {"name": "spices_and_seasoning:mustard_plant", "properties": {"age": "3", "leaf_taken": "false"}}
 FIXED = dict(schema="bsf-natural-manifest-v1", seed=20261027, design_sha256=DESIGN,
              shipping_sha256=SHIPPING, controller="ticket-only", core_min=128, core_max=142,
              dest_max=143, max_startup_full=1024, max_measured_full=256, max_total_full=1280,

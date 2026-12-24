@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "axis=y": {
+      "model": "spices_and_seasoning:block/cinnamon_log"
+    },
+    "axis=x": {
+      "model": "spices_and_seasoning:block/cinnamon_log_horizontal",
+      "x": 90,
+      "y": 90
+    },
+    "axis=z": {
+      "model": "spices_and_seasoning:block/cinnamon_log_horizontal",
+      "x": 90
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {"layer0": "spices_and_seasoning:item/sauce_bottle", "layer1": "minecraft:item/glass_bottle"},
+  "overrides": [
+    {"predicate": {"spices_and_seasoning:bottle_state": 1.0}, "model": "spices_and_seasoning:item/sauce_bottle_partial"},
+    {"predicate": {"spices_and_seasoning:bottle_state": 2.0}, "model": "spices_and_seasoning:item/sauce_bottle_invalid"}
+  ]
+}

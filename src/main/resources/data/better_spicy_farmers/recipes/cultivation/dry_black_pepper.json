@@ -1,9 +1,0 @@
-{
-  "type": "minecraft:campfire_cooking",
-  "ingredient": {
-    "item": "better_spicy_farmers:pepper_berries"
-  },
-  "result": "better_spicy_farmers:black_pepper",
-  "experience": 0.0,
-  "cookingtime": 1200
-}

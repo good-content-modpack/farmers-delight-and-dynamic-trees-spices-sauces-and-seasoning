@@ -1,0 +1,7 @@
+{
+  "common_leaves": "spices_and_seasoning:cinnamon",
+  "common_species": "spices_and_seasoning:cinnamon",
+  "primitive_log": "spices_and_seasoning:cinnamon_log",
+  "generate_stripped_branch": false,
+  "max_branch_radius": 8
+}

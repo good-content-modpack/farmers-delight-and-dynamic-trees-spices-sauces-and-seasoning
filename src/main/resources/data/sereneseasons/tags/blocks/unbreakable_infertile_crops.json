@@ -1,17 +1,17 @@
 {
   "replace": false,
   "values": [
-    "better_spicy_farmers:chilli_plant",
-    "better_spicy_farmers:black_pepper_plant",
-    "better_spicy_farmers:wasabi_plant",
-    "better_spicy_farmers:horseradish_plant",
-    "better_spicy_farmers:mustard_plant",
-    "better_spicy_farmers:ginger_plant",
-    "better_spicy_farmers:garlic_plant",
-    "better_spicy_farmers:onion_plant",
-    "better_spicy_farmers:sichuan_pepper_plant",
+    "spices_and_seasoning:chilli_plant",
+    "spices_and_seasoning:black_pepper_plant",
+    "spices_and_seasoning:wasabi_plant",
+    "spices_and_seasoning:horseradish_plant",
+    "spices_and_seasoning:mustard_plant",
+    "spices_and_seasoning:ginger_plant",
+    "spices_and_seasoning:garlic_plant",
+    "spices_and_seasoning:onion_plant",
+    "spices_and_seasoning:sichuan_pepper_plant",
     {
-      "id": "#better_spicy_farmers:tree_unbreakable_infertile_crops",
+      "id": "#spices_and_seasoning:tree_unbreakable_infertile_crops",
       "required": false
     }
   ]

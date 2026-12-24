@@ -1,0 +1,7 @@
+{
+  "common_leaves": "spices_and_seasoning:clove",
+  "common_species": "spices_and_seasoning:clove",
+  "primitive_log": "spices_and_seasoning:clove_log",
+  "generate_stripped_branch": false,
+  "max_branch_radius": 8
+}

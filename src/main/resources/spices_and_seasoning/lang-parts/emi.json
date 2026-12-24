@@ -1,0 +1,14 @@
+{
+  "emi.category.spices_and_seasoning.seasoning": "Saucing — Crafting Grid",
+  "emi.category.spices_and_seasoning.sauce_making": "Bottled Sauce Making",
+  "spices_and_seasoning.emi.bottle_dose": "50 mB; partial or glass at right",
+  "spices_and_seasoning.emi.capacity": "Food cap: 5 splashes",
+  "spices_and_seasoning.emi.grid": "Craft in 2×2 or 3×3 grid",
+  "spices_and_seasoning.emi.batch_water": "1,000 mB plain water; 4 glass",
+  "spices_and_seasoning.emi.batch_kettle": "Kettle: hold Stir 20t",
+  "spices_and_seasoning.emi.batch_heat": "Heat 1,200t → 4 full bottles",
+  "spices_and_seasoning.emi.batch_maker": "Maker: heat + rear shaft",
+  "spices_and_seasoning.emi.batch_ghost": "16+ RPM; set ghost counts",
+  "spices_and_seasoning.emi.saucer": "Saucer: set 1–5 splashes",
+  "spices_and_seasoning.emi.saucer_power": "16+ RPM; glass output"
+}

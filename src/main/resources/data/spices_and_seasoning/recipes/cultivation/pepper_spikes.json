@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {
+      "item": "spices_and_seasoning:pepper_spikes"
+    }
+  ],
+  "result": {
+    "item": "spices_and_seasoning:pepper_berries",
+    "count": 2
+  }
+}

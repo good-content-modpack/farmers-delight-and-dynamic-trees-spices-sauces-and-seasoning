@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "spices_and_seasoning:cinnamon_leaves",
+    "spices_and_seasoning:cinnamon_primitive_leaves",
+    "spices_and_seasoning:clove_leaves",
+    "spices_and_seasoning:clove_primitive_leaves"
+  ]
+}

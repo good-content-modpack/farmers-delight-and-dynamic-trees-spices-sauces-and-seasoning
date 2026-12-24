@@ -1,0 +1,8 @@
+{
+  "type": "forge:add_features",
+  "biomes": "#spices_and_seasoning:wild_garlic",
+  "features": [
+    "spices_and_seasoning:wild_garlic"
+  ],
+  "step": "vegetal_decoration"
+}

@@ -1,0 +1,17 @@
+{
+  "type": "farmersdelight:cutting",
+  "ingredients": [
+    {
+      "item": "spices_and_seasoning:cinnamon_bark"
+    }
+  ],
+  "tool": {
+    "tag": "forge:tools/knives"
+  },
+  "result": [
+    {
+      "item": "spices_and_seasoning:ground_cinnamon",
+      "count": 2
+    }
+  ]
+}

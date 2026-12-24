@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {
+      "item": "spices_and_seasoning:garlic"
+    }
+  ],
+  "result": {
+    "item": "spices_and_seasoning:garlic_clove",
+    "count": 4
+  }
+}

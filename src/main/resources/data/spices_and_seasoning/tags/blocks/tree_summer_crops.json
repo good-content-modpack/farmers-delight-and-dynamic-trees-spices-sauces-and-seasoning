@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "spices_and_seasoning:cinnamon_sapling",
+    "spices_and_seasoning:clove_sapling",
+    "spices_and_seasoning:cinnamon_shoot",
+    "spices_and_seasoning:clove_fruit"
+  ]
+}

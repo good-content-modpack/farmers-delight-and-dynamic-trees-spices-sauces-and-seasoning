@@ -1,0 +1,10 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.goodcontent.spicesandseasoning.seasoning.mixin",
+  "plugin": "com.goodcontent.spicesandseasoning.seasoning.SeasoningMixinPlugin",
+  "compatibilityLevel": "JAVA_17",
+  "refmap": "spices_and_seasoning.refmap.json",
+  "mixins": ["PlacedBlockMixin", "PlacedBlockStateMixin", "FeastMixin", "PieMixin", "CakeMixin", "KaleidoscopeFoodAccess", "KaleidoscopeFoodUseMixin", "KaleidoscopeLargeFoodUseMixin", "KaleidoscopeHungerMixin", "KaleidoscopePairPlacementMixin"],
+  "injectors": {"defaultRequire": 1}
+}

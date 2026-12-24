@@ -1,0 +1,30 @@
+[
+  {
+    "select": {
+      "tag": "#spices_and_seasoning:has_cinnamon"
+    },
+    "apply": {
+      "species": {
+        "method": "SPLICE_BEFORE",
+        "random": {
+          "...": 15,
+          "spices_and_seasoning:cinnamon": 1
+        }
+      }
+    }
+  },
+  {
+    "select": {
+      "tag": "#spices_and_seasoning:has_clove"
+    },
+    "apply": {
+      "species": {
+        "method": "SPLICE_BEFORE",
+        "random": {
+          "...": 15,
+          "spices_and_seasoning:clove": 1
+        }
+      }
+    }
+  }
+]

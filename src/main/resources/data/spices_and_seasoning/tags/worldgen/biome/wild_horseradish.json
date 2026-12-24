@@ -1,0 +1,12 @@
+{
+  "replace": false,
+  "values": [
+    "#minecraft:is_river",
+    "minecraft:meadow",
+    "minecraft:plains",
+    {
+      "id": "#spices_and_seasoning:additional_wild_horseradish",
+      "required": false
+    }
+  ]
+}

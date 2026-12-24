@@ -1,0 +1,17 @@
+{
+  "type": "farmersdelight:cutting",
+  "ingredients": [
+    {
+      "item": "spices_and_seasoning:black_pepper"
+    }
+  ],
+  "tool": {
+    "tag": "forge:tools/knives"
+  },
+  "result": [
+    {
+      "item": "spices_and_seasoning:ground_black_pepper",
+      "count": 2
+    }
+  ]
+}

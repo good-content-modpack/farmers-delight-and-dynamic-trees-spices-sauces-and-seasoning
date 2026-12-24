@@ -6,10 +6,10 @@ import struct
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-ASSETS = ROOT / "src/main/resources/assets/better_spicy_farmers"
-JAVA = ROOT / "src/main/java/com/bettercontent/betterspicyfarmers"
-DATA = ROOT / "src/main/resources/data/better_spicy_farmers"
-MOD = "better_spicy_farmers"
+ASSETS = ROOT / "src/main/resources/assets/spices_and_seasoning"
+JAVA = ROOT / "src/main/java/com/goodcontent/spicesandseasoning"
+DATA = ROOT / "src/main/resources/data/spices_and_seasoning"
+MOD = "spices_and_seasoning"
 SAUCES = frozenset((
     "chilli_sauce", "black_pepper_sauce", "wasabi_sauce", "horseradish_sauce",
     "mustard_sauce", "ginger_sauce", "garlic_sauce", "onion_sauce",

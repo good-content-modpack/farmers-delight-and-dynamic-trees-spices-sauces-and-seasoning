@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:campfire_cooking",
+  "ingredient": {
+    "item": "spices_and_seasoning:uncured_garlic"
+  },
+  "result": "spices_and_seasoning:garlic",
+  "experience": 0.0,
+  "cookingtime": 1200
+}

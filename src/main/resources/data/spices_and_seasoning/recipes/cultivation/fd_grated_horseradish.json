@@ -1,0 +1,17 @@
+{
+  "type": "farmersdelight:cutting",
+  "ingredients": [
+    {
+      "item": "spices_and_seasoning:horseradish"
+    }
+  ],
+  "tool": {
+    "tag": "forge:tools/knives"
+  },
+  "result": [
+    {
+      "item": "spices_and_seasoning:grated_horseradish",
+      "count": 2
+    }
+  ]
+}

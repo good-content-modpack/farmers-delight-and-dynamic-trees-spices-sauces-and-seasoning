@@ -1,0 +1,17 @@
+{
+  "type": "farmersdelight:cutting",
+  "ingredients": [
+    {
+      "item": "spices_and_seasoning:mustard_seeds"
+    }
+  ],
+  "tool": {
+    "tag": "forge:tools/knives"
+  },
+  "result": [
+    {
+      "item": "spices_and_seasoning:crushed_mustard",
+      "count": 2
+    }
+  ]
+}

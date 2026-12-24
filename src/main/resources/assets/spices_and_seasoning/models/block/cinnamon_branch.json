@@ -1,0 +1,7 @@
+{
+  "loader": "dynamictrees:branch",
+  "textures": {
+    "bark": "spices_and_seasoning:block/cinnamon_log",
+    "rings": "spices_and_seasoning:block/cinnamon_log_top"
+  }
+}

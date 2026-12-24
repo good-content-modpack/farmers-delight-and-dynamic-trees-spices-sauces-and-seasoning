@@ -1,0 +1,21 @@
+{
+  "type": "create:milling",
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "create"
+    }
+  ],
+  "ingredients": [
+    {
+      "item": "spices_and_seasoning:cinnamon_bark"
+    }
+  ],
+  "results": [
+    {
+      "item": "spices_and_seasoning:ground_cinnamon",
+      "count": 2
+    }
+  ],
+  "processingTime": 100
+}

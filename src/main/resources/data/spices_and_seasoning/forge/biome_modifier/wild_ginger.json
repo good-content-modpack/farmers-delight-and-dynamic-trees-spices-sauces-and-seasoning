@@ -1,0 +1,8 @@
+{
+  "type": "forge:add_features",
+  "biomes": "#spices_and_seasoning:wild_ginger",
+  "features": [
+    "spices_and_seasoning:wild_ginger"
+  ],
+  "step": "vegetal_decoration"
+}

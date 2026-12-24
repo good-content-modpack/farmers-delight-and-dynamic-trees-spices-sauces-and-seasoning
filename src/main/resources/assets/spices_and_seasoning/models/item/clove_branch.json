@@ -1,0 +1,7 @@
+{
+  "parent": "dynamictrees:item/branch",
+  "textures": {
+    "bark": "spices_and_seasoning:block/clove_log",
+    "rings": "spices_and_seasoning:block/clove_log_top"
+  }
+}

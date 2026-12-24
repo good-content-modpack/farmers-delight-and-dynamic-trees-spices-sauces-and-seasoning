@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # Require the pinned reobfuscated runtime JAR from source verification. Optional
 # paths let CI supply immutable copies; both checkers still enforce exact hashes.
 JAR = Path(os.environ.get('BSF_NATURAL_SHIPPING_JAR',
-                          str(ROOT / 'build/libs/better-spicy-farmers-0.1.0.jar'))).resolve()
+                          str(ROOT / 'build/libs/farmers-delight-and-dynamic-trees-spices-sauces-and-seasoning-0.1.0.jar'))).resolve()
 SRG = Path(os.environ.get('BSF_NATURAL_SRG_JAR',
                           str(Path.home() / '.gradle/caches/forge_gradle/minecraft_user_repo/net/minecraftforge/forge/1.20.1-47.4.22/forge-1.20.1-47.4.22-srg.jar'))).resolve()
 
@@ -134,7 +134,7 @@ class ProtocolTests(unittest.TestCase):
     def test_false_physical_gate(self):
         self.f.event('physical_return')['result']=False;self.f.flush();self.reject()
     def test_wrong_configuration(self):
-        self.f.event('wild_head')['configured']='better_spicy_farmers:wild_ginger';self.f.flush();self.reject()
+        self.f.event('wild_head')['configured']='spices_and_seasoning:wild_ginger';self.f.flush();self.reject()
     def test_ambiguous_identity(self):
         self.f.event('wild_head')['identity_matches']=2;self.f.flush();self.reject()
     def test_boolean_identity_count_rejected(self):
@@ -238,17 +238,17 @@ class SourceContractTests(unittest.TestCase):
                 text=text.replace('event.getChunk()','ACTUAL_EVENT_PAYLOAD')
             self.assertIsNone(re.search(r'\.(?:place|setBlock|getChunk|getChunkFuture|managedBlock|join|random|getState|setDayTime|setGameTime|setWeatherParameters)\s*\(',text),str(f))
     def test_default_off_and_strict_capture(self):
-        root=Path(__file__).resolve().parents[1]/'src/naturalFixture/java/com/bettercontent/betterspicyfarmers/natural'
+        root=Path(__file__).resolve().parents[1]/'src/naturalFixture/java/com/goodcontent/spicesandseasoning/natural'
         self.assertIn('private static volatile Session session;', (root/'NaturalWildObserver.java').read_text())
         text=(root/'mixin/WildFeatureObserverMixin.java').read_text()
         self.assertIn('LocalCapture.CAPTURE_FAILHARD',text)
         self.assertIn('shift = At.Shift.AFTER',text)
         self.assertNotIn('cancellable = true',text)
     def test_separate_required_mixin_config(self):
-        path=Path(__file__).resolve().parents[1]/'src/naturalFixture/resources/better_spicy_farmers.natural_fixture.mixins.json'
+        path=Path(__file__).resolve().parents[1]/'src/naturalFixture/resources/spices_and_seasoning.natural_fixture.mixins.json'
         config=c.load(path)
         self.assertIs(config['required'],True);self.assertEqual(len(config['mixins']),5)
-        self.assertEqual(config['refmap'],'better_spicy_farmers.natural_fixture.refmap.json')
+        self.assertEqual(config['refmap'],'spices_and_seasoning.natural_fixture.refmap.json')
 
 class BinaryTests(unittest.TestCase):
     def test_actual_immutable_binary_selectors(self):

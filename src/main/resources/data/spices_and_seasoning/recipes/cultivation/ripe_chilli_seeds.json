@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {
+      "item": "spices_and_seasoning:chilli"
+    }
+  ],
+  "result": {
+    "item": "spices_and_seasoning:chilli_seeds",
+    "count": 3
+  }
+}

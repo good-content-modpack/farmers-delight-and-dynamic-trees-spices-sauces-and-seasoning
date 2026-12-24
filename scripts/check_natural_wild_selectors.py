@@ -108,7 +108,7 @@ def cls(jar, name):
 def check(shipping, srg_mc):
     need(hashlib.sha256(Path(shipping).read_bytes()).hexdigest() == SHIPPING, "not pinned source-qualified shipping JAR")
     need(hashlib.sha256(Path(srg_mc).read_bytes()).hexdigest() == SRG_MC, "not pinned Forge47.4.22 SRG JAR")
-    w = cls(shipping, "com/bettercontent/betterspicyfarmers/cultivation/WildSpiceFeature")
+    w = cls(shipping, "com/goodcontent/spicesandseasoning/cultivation/WildSpiceFeature")
     code, lvt, _, _ = w.code(w.method("m_142674_", PLACE)); ins = list(instructions(code))
     invokes = [(pc, nxt) for pc, op, args, nxt in ins if op == 0xb9 and w.member_ref(int.from_bytes(args[:2], "big")) == ("net/minecraft/world/level/WorldGenLevel", "m_7731_", WRITE3)]
     need(invokes == [(201,206)], "Wild exact invocation drift")
@@ -118,7 +118,7 @@ def check(shipping, srg_mc):
     need(all(active.get(k) == v for k,v in expected.items()), "Wild captured prefix ambiguity")
     checks = []
     definitions = [
-        (shipping,"com/bettercontent/betterspicyfarmers/cultivation/SpicePlantBlock","physicalEligible","(Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;)Z",1),
+        (shipping,"com/goodcontent/spicesandseasoning/cultivation/SpicePlantBlock","physicalEligible","(Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;)Z",1),
         (srg_mc,"net/minecraft/server/level/WorldGenRegion","m_6933_",WRITE4,2),
         (srg_mc,"net/minecraft/server/level/ChunkMap","m_140292_","(Lnet/minecraft/server/level/ChunkHolder;Lnet/minecraft/world/level/chunk/ChunkStatus;)Ljava/util/concurrent/CompletableFuture;",None),
         (srg_mc,"net/minecraft/world/level/chunk/ChunkStatus","m_280308_","(Ljava/util/concurrent/Executor;Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/level/chunk/ChunkGenerator;Lnet/minecraft/world/level/levelgen/structure/templatesystem/StructureTemplateManager;Lnet/minecraft/server/level/ThreadedLevelLightEngine;Ljava/util/function/Function;Ljava/util/List;)Ljava/util/concurrent/CompletableFuture;",None)]

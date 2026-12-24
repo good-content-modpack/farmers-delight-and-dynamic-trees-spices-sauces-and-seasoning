@@ -4,7 +4,7 @@ from pathlib import Path
 import json,re
 ROOT=Path(__file__).resolve().parents[1]
 RES=ROOT/'src/main/resources'
-MOD='better_spicy_farmers'
+MOD='spices_and_seasoning'
 plants=['chilli','black_pepper','wasabi','horseradish','mustard','ginger','garlic','onion','sichuan_pepper']
 propagules=['chilli_seeds','pepper_berries','wasabi_offset','horseradish_crown','mustard_seeds','ginger','garlic_clove','onion_seeds','sichuan_pepper_seeds']
 roots=['chilli','black_pepper','wasabi','horseradish','mustard_seeds','ginger','garlic','onion','sichuan_pepper_husks','cinnamon_bark','cloves']
@@ -74,9 +74,9 @@ craft('husk_sichuan_pepper',['sichuan_pepper_fruit'],'sichuan_pepper_husks')
 craft('wet_mustard',['crushed_mustard','minecraft:water_bucket'],'wet_mustard')
 for src,out in [('uncured_garlic','garlic'),('pepper_berries','black_pepper')]:
     put(Path(f'data/{MOD}/recipes/cultivation/dry_{out}.json'),{'type':'minecraft:campfire_cooking','ingredient':ingredient(src),'result':f'{MOD}:{out}','experience':0.0,'cookingtime':1200})
-lang['cultivation.better_spicy_farmers.status']='Growth %s/7 — %s'
-lang['cultivation.better_spicy_farmers.growing']='growing'
-lang['cultivation.better_spicy_farmers.paused']='paused'
+lang['cultivation.spices_and_seasoning.status']='Growth %s/7 — %s'
+lang['cultivation.spices_and_seasoning.growing']='growing'
+lang['cultivation.spices_and_seasoning.paused']='paused'
 requirements={
 'chilli':'Warm, bright site; pick green fruit early or ripe chillies for seeds. Spring–Autumn.',
 'black_pepper':'Warm, moist site beside a log, leaves, fence or scaffold; upper vine bears spikes. Spring–Autumn.',
@@ -87,7 +87,7 @@ requirements={
 'garlic':'Temperate, bright soil; plant cloves, cure harvested bulbs on a campfire. Spring/Autumn.',
 'onion':'Temperate, bright soil; sneak at growth 5–6 for bulb, wait to 7 for seeds. Spring–Autumn.',
 'sichuan_pepper':'Temperate, bright soil; thorny woody shrub, husk mature fruit for spice and seeds. Spring–Autumn.'}
-for plant,text in requirements.items():lang[f'cultivation.better_spicy_farmers.requirements.{plant}']=text
+for plant,text in requirements.items():lang[f'cultivation.spices_and_seasoning.requirements.{plant}']=text
 put(Path(f'{MOD}/cultivation-textures.json'),{'size':[16,16],'items':[f'item/{item}' for item in items],'blocks':[f'block/{plant}_stage{age}' for plant in plants for age in range(8)],'pixels_authored':False})
 put(Path(f'{MOD}/lang-parts/cultivation.json'),lang)
 print(f'Authored non-pixel resources for {len(plants)} plants, {len(items)} ingredient forms')

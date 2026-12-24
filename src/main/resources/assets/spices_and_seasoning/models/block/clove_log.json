@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "end": "spices_and_seasoning:block/clove_log_top",
+    "side": "spices_and_seasoning:block/clove_log"
+  }
+}

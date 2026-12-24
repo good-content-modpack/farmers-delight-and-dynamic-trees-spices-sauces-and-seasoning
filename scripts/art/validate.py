@@ -8,9 +8,9 @@ from PIL import Image
 
 
 project = Path(__file__).resolve().parents[2]
-assets = project / "src/main/resources/assets/better_spicy_farmers"
+assets = project / "src/main/resources/assets/spices_and_seasoning"
 textures = assets / "textures"
-manifest = json.loads((project / "src/main/resources/better_spicy_farmers/cultivation-textures.json").read_text())
+manifest = json.loads((project / "src/main/resources/spices_and_seasoning/cultivation-textures.json").read_text())
 expected = {entry: (16, 16) for entry in manifest["items"] + manifest["blocks"]}
 
 for name in (
@@ -51,7 +51,7 @@ for model in (assets / "models").rglob("*.json"):
     references.update(
         value.split(":", 1)[1]
         for value in data.get("textures", {}).values()
-        if isinstance(value, str) and value.startswith("better_spicy_farmers:")
+        if isinstance(value, str) and value.startswith("spices_and_seasoning:")
     )
 missing_references = sorted(reference for reference in references if not (textures / f"{reference}.png").exists())
 if missing_references:

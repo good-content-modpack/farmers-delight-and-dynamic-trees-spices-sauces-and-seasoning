@@ -1,0 +1,52 @@
+{
+  "variants": {
+    "age=0,leaf_taken=false": {
+      "model": "spices_and_seasoning:block/garlic_stage0"
+    },
+    "age=0,leaf_taken=true": {
+      "model": "spices_and_seasoning:block/garlic_stage0"
+    },
+    "age=1,leaf_taken=false": {
+      "model": "spices_and_seasoning:block/garlic_stage1"
+    },
+    "age=1,leaf_taken=true": {
+      "model": "spices_and_seasoning:block/garlic_stage1"
+    },
+    "age=2,leaf_taken=false": {
+      "model": "spices_and_seasoning:block/garlic_stage2"
+    },
+    "age=2,leaf_taken=true": {
+      "model": "spices_and_seasoning:block/garlic_stage2"
+    },
+    "age=3,leaf_taken=false": {
+      "model": "spices_and_seasoning:block/garlic_stage3"
+    },
+    "age=3,leaf_taken=true": {
+      "model": "spices_and_seasoning:block/garlic_stage3"
+    },
+    "age=4,leaf_taken=false": {
+      "model": "spices_and_seasoning:block/garlic_stage4"
+    },
+    "age=4,leaf_taken=true": {
+      "model": "spices_and_seasoning:block/garlic_stage4"
+    },
+    "age=5,leaf_taken=false": {
+      "model": "spices_and_seasoning:block/garlic_stage5"
+    },
+    "age=5,leaf_taken=true": {
+      "model": "spices_and_seasoning:block/garlic_stage5"
+    },
+    "age=6,leaf_taken=false": {
+      "model": "spices_and_seasoning:block/garlic_stage6"
+    },
+    "age=6,leaf_taken=true": {
+      "model": "spices_and_seasoning:block/garlic_stage6"
+    },
+    "age=7,leaf_taken=false": {
+      "model": "spices_and_seasoning:block/garlic_stage7"
+    },
+    "age=7,leaf_taken=true": {
+      "model": "spices_and_seasoning:block/garlic_stage7"
+    }
+  }
+}

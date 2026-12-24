@@ -1,0 +1,8 @@
+{
+  "type": "forge:add_features",
+  "biomes": "#spices_and_seasoning:wild_sichuan_pepper",
+  "features": [
+    "spices_and_seasoning:wild_sichuan_pepper"
+  ],
+  "step": "vegetal_decoration"
+}
