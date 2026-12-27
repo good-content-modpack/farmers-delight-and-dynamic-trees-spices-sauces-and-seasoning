@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.StringReader;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.LinkedHashMap;
@@ -52,20 +53,26 @@ public record NaturalPermit(UUID attempt, Path receipt, Path world, Path shippin
         if (!world.startsWith(Path.of("/home/dev")) || world.equals(receipt) || !Files.isDirectory(world))
             throw new IOException("Invalid owned world path");
         for (Path marker : new Path[]{receipt.resolve(".natural-owner"), world.resolve(".natural-owner")}) {
-            if (Files.isSymbolicLink(marker) || Files.size(marker) > 64
+            if (!Files.isRegularFile(marker, LinkOption.NOFOLLOW_LINKS) || Files.size(marker) > 64
                     || !Files.readString(marker).equals(expectedAttempt + "\n"))
                 throw new IOException("Ownership marker mismatch");
         }
-        try (var entries = Files.list(world)) {
-            if (entries.anyMatch(p -> !p.getFileName().toString().equals(".natural-owner")
-                    && !p.getFileName().toString().equals("session.lock")))
-                throw new IOException("World must be fresh: only owner marker/native session.lock allowed before arm");
-        }
+        requireFreshWorld(world);
         for (String output : new String[]{"events.jsonl", "observer-raw.json", "root-final.json"})
             if (Files.exists(receipt.resolve(output))) throw new IOException("Never reuse a receipt or failed attempt");
         Path jar = canonical(Path.of(fields.get("shipping_jar")));
         if (!hash(jar).equals(SHIPPING)) throw new IOException("Shipping JAR does not match pinned source-qualified bytes");
         return new NaturalPermit(expectedAttempt, receipt, world, jar, expectedHash);
+    }
+
+    static void requireFreshWorld(Path world) throws IOException {
+        try (var entries = Files.list(world)) {
+            if (entries.anyMatch(entry -> {
+                String name = entry.getFileName().toString();
+                return !(name.equals(".natural-owner") || name.equals("session.lock"))
+                        || !Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS);
+            })) throw new IOException("World must be fresh: only regular owner marker/native session.lock allowed before arm");
+        }
     }
 
     private static Path canonical(Path path) throws IOException {

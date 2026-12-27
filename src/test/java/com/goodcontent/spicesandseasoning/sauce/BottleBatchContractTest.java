@@ -30,6 +30,25 @@ public class BottleBatchContractTest {
         finally { SpiceCatalog.resetDefaults(); }
         assertEquals(left, SauceComposition.read(left.save()).orElseThrow());
     }
+    @Test void persistedPotencyAndAggregateConcentrationCannotExceedPhysicalProduction() {
+        var slot = new KettleBatch.SlotInput("chilli", SpiceCatalog.MAX_PREPARATION_EQUIVALENTS, 64);
+        var other = new KettleBatch.SlotInput("garlic", SpiceCatalog.MAX_PREPARATION_EQUIVALENTS, 64);
+        var ceiling = SauceComposition.of(List.of(slot, slot, slot, other, other, other),
+                List.of(64, 64, 64, 64, 64, 64), Map.of("chilli", 1_000.0, "garlic", 1_000.0));
+        var full = new SauceBottleData.Contents(ceiling, 5);
+        assertEquals(full, SauceBottleData.decode(SauceBottleData.encode(full)).orElseThrow());
+
+        var inflatedStrength = SauceBottleData.encode(full);
+        var root = inflatedStrength.getCompound("composition").getList("roots", 10).getCompound(0);
+        root.putLong("pn", root.getLong("pn") + 1);
+        assertTrue(SauceBottleData.decode(inflatedStrength).isEmpty());
+
+        var inflatedQuantity = SauceBottleData.encode(full);
+        root = inflatedQuantity.getCompound("composition").getList("roots", 10).getCompound(0);
+        root.putLong("n", root.getLong("n") + 1);
+        assertTrue(SauceBottleData.decode(inflatedQuantity).isEmpty());
+    }
+
     @Test void malformedPayloadNeverRefills() {
         var value = new SauceBottleData.Contents(composition(), 5);
         var tag = SauceBottleData.encode(value);

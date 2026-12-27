@@ -28,6 +28,7 @@ import java.util.function.Supplier;
  * action; this observes its exact FoodData arguments and successful block debit. */
 public final class KaleidoscopePlacedFood {
     private record NativeHunger(int nutrition, float saturation) {}
+    private record Anchor(BlockPos pos, BlockState state) {}
     private static final class Bite {
         NativeHunger hunger;
     }
@@ -70,11 +71,23 @@ public final class KaleidoscopePlacedFood {
             return pos.relative(state.getValue(FoodBiteBlock.FACING).getCounterClockWise());
         if (state.getBlock() instanceof FoodBiteThreeByThreeBlock) {
             var part = state.getValue(FoodBiteThreeByThreeBlock.PART);
-            if (Math.abs(part.getPosX()) > 1 || Math.abs(part.getPosY()) > 1)
-                throw new IllegalStateException("Invalid KC multipart position");
             return pos.offset(-part.getPosX(), 0, -part.getPosY());
         }
         return pos;
+    }
+
+    private static Anchor installedAnchor(ServerLevel level, BlockPos clicked, BlockState state) {
+        BlockPos pos = anchor(clicked, state);
+        if (!level.hasChunkAt(pos)) return null;
+        BlockState anchor = level.getBlockState(pos);
+        if (anchor.getBlock() != state.getBlock()) return null;
+        if (state.getBlock() instanceof FoodBiteOneByTwoBlock &&
+                (anchor.getValue(FoodBiteOneByTwoBlock.POSITION) != FoodBiteOneByTwoBlock.RIGHT
+                        || anchor.getValue(FoodBiteBlock.FACING) != state.getValue(FoodBiteBlock.FACING))) return null;
+        if (state.getBlock() instanceof FoodBiteThreeByThreeBlock &&
+                (!anchor.getValue(FoodBiteThreeByThreeBlock.PART).isCenter()
+                        || anchor.getValue(FoodBiteBlock.FACING) != state.getValue(FoodBiteBlock.FACING))) return null;
+        return new Anchor(pos, anchor);
     }
 
     /** Called only by the native FoodBiteBlock.eat FoodData.eat(IF) callsite, without
@@ -94,9 +107,10 @@ public final class KaleidoscopePlacedFood {
                                         BlockState state, Player actor, Supplier<InteractionResult> nativeEat) {
         Objects.requireNonNull(nativeEat);
         if (!registered || !(level instanceof ServerLevel server)) return nativeEat.get();
-        BlockPos origin = anchor(clicked, state);
-        BlockState before = server.getBlockState(origin);
-        if (before.getBlock() != food) throw new IllegalStateException("Missing KC multipart food anchor");
+        Anchor installed = installedAnchor(server, clicked, state);
+        if (installed == null || installed.state().getBlock() != food) return InteractionResult.FAIL;
+        BlockPos origin = installed.pos();
+        BlockState before = installed.state();
         int maximum = food.getMaxBites(), count = remaining(before);
         if (count == 0) return nativeEat.get();
         ItemStack serving = new ItemStack(food.asItem());
@@ -141,7 +155,9 @@ public final class KaleidoscopePlacedFood {
     /** The KC 1x2 override omits super.setPlacedBy; other families already reach
      * Spice's Block.setPlacedBy hook. */
     public static void placedOneByTwo(Level level, BlockPos pos, BlockState state, ItemStack original) {
-        if (registered && level instanceof ServerLevel && state.getBlock() instanceof FoodBiteOneByTwoBlock)
-            PlacedFoodAdapters.placed(level, anchor(pos, state), state, original);
+        if (registered && level instanceof ServerLevel server && state.getBlock() instanceof FoodBiteOneByTwoBlock) {
+            Anchor installed = installedAnchor(server, pos, state);
+            if (installed != null) PlacedFoodAdapters.placed(server, installed.pos(), installed.state(), original);
+        }
     }
 }

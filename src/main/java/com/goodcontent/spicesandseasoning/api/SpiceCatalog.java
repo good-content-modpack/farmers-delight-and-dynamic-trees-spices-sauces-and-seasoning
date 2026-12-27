@@ -16,6 +16,8 @@ public final class SpiceCatalog {
     public static final int BOTTLE_MB = 250;
     public static final int APPLICATION_MB = 50;
     public static final int MAX_SEASONING_MB = 250;
+    public static final int MAX_ROOT_POTENCY = 1_000;
+    public static final int MAX_PREPARATION_EQUIVALENTS = 4_096;
     private static final Map<String, Double> DEFAULT_ROOTS;
     private static final Map<String, SauceProfile> SAUCES;
     private static final Map<String, IngredientEquivalent> DEFAULT_PREPARATIONS;
@@ -120,7 +122,7 @@ public final class SpiceCatalog {
         public IngredientEquivalent {
             rootId = localId(rootId);
             if (!DEFAULT_ROOTS.containsKey(rootId) || !Double.isFinite(rootEquivalents)
-                    || rootEquivalents <= 0 || rootEquivalents > 4_096)
+                    || rootEquivalents <= 0 || rootEquivalents > MAX_PREPARATION_EQUIVALENTS)
                 throw new IllegalArgumentException("Invalid preparation equivalent");
         }
         public double units() { return SpiceCatalog.units(rootId) * rootEquivalents; }
@@ -150,7 +152,7 @@ public final class SpiceCatalog {
             String id = localId(key);
             if (!seen.add(id)) throw new IllegalArgumentException("Duplicate normalized root: " + id);
             if (!DEFAULT_ROOTS.containsKey(id)) throw new IllegalArgumentException("Unknown spice root: " + id);
-            if (value == null || !Double.isFinite(value) || value < 0 || value > 1_000)
+            if (value == null || !Double.isFinite(value) || value < 0 || value > MAX_ROOT_POTENCY)
                 throw new IllegalArgumentException("Invalid potency for " + id + ": " + value);
             candidate.put(id, value);
         });

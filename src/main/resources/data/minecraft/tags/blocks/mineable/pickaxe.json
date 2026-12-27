@@ -1,6 +1,8 @@
 {
   "replace": false,
   "values": [
-    "spices_and_seasoning:kettle"
+    "spices_and_seasoning:kettle",
+    {"id": "spices_and_seasoning:automatic_sauce_maker", "required": false},
+    {"id": "spices_and_seasoning:saucer", "required": false}
   ]
 }

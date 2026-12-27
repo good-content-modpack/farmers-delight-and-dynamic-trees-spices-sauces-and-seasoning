@@ -1,10 +1,18 @@
 package com.goodcontent.spicesandseasoning.cultivation;
 
 import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 /** One atomic state transition; runtime changes state before emitting any item entities. */
 public record HarvestPlan(int nextAge, boolean remove, boolean leafTaken, List<Yield> yields) {
     public record Yield(String item, int count) {}
+
+    boolean commit(BooleanSupplier transition, Consumer<Yield> emit) {
+        if (yields.isEmpty() || !transition.getAsBoolean()) return false;
+        yields.forEach(emit);
+        return true;
+    }
     public static HarvestPlan choose(PlantKind plant, int age, boolean leafTaken, boolean uproot, boolean productive) {
         if (age < 0 || age > 7) throw new IllegalArgumentException("age");
         if ((plant == PlantKind.WASABI || plant == PlantKind.MUSTARD) && age >= 3 && age < 7 && !leafTaken)

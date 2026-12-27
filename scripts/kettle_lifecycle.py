@@ -6,6 +6,7 @@ file hashes require independent root attestation, never this producer's self-rep
 """
 from __future__ import annotations
 import argparse
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -37,6 +38,47 @@ def plan(work_root: Path, attempt: str) -> dict:
             "phases": ["prepare","resume"],
             "pending": ["root binds reviewed source/dependency hashes", "explicit scoped EULA acceptance",
                         "real two-JVM execution and independent process/region verification"]}
+
+
+def check_resume(work_root: Path, attempt: str) -> None:
+    """Validate the exact prepared world and its closed evidence before a JVM may open it."""
+    attempt = canonical_uuid(attempt)
+    root = work_root.absolute()
+    require(root.is_relative_to(Path('/home/dev')) and root.resolve(strict=True) == root,
+            "unsafe lifecycle work root")
+    directory = root / attempt
+    world = directory / 'world'
+    receipts = directory / 'receipts'
+    for owned in (directory, world, receipts):
+        require(owned.is_dir() and owned.resolve(strict=True) == owned,
+                "redirected or missing lifecycle directory")
+
+    def regular(path: Path) -> Path:
+        require(path.is_file() and path.resolve(strict=True) == path, "unsafe or missing owned file: " + str(path))
+        return path
+
+    lock = world / 'session.lock'
+    if lock.exists() or lock.is_symlink():
+        regular(lock)
+    regular(world / 'level.dat')
+    marker = regular(world / 'bottle-kettle-fixture-owner.json')
+    proof = regular(receipts / 'prepare.raw.json')
+    require(marker.stat().st_size <= 4096 and proof.stat().st_size <= 1048576, "unbounded lifecycle marker or receipt")
+    owner, prepared = json.loads(marker.read_text()), json.loads(proof.read_text())
+    expected = {'attempt': attempt, 'worldPath': str(world)}
+    require(isinstance(owner, dict) and isinstance(prepared, dict)
+            and all(owner.get(key) == value == prepared.get(key) for key, value in expected.items()),
+            "prepare evidence names a different world or attempt")
+    require(canonical_uuid(owner.get('worldUuid')) == prepared.get('worldUuid'), "prepare world identity mismatch")
+    require(prepared.get('schema') == 'native_bottle_kettle_lifecycle_v2' and prepared.get('phase') == 'prepare'
+            and prepared.get('rootMustVerifyProcessExit') is True and prepared.get('nativeSaveCompleted') is True
+            and prepared.get('serverStoppedEventObserved') is True and isinstance(prepared.get('shutdownCheckpoint'), dict),
+            "resume requires completed native prepare evidence")
+    checkpoint(prepared['shutdownCheckpoint'])
+    region = regular(world / 'region/r.16.16.mca')
+    with region.open('rb') as data:
+        digest = hashlib.file_digest(data, 'sha256').hexdigest()
+    require(digest == prepared.get('closedRegionSha256'), "prepare region changed before launch")
 
 
 def integer(value: object, low: int, high: int) -> bool:
@@ -99,7 +141,12 @@ def main() -> None:
     proposal=sub.add_parser("plan"); proposal.add_argument("--work-root",type=Path,required=True)
     proposal.add_argument("--attempt",required=True)
     check=sub.add_parser("validate"); check.add_argument("prepare",type=Path); check.add_argument("resume",type=Path)
+    preflight=sub.add_parser("check-resume"); preflight.add_argument("--work-root",type=Path,required=True)
+    preflight.add_argument("--attempt",required=True)
     args=parser.parse_args()
+    if args.command == 'check-resume':
+        check_resume(args.work_root,args.attempt)
+        return
     result=plan(args.work_root,args.attempt) if args.command=="plan" else validate(
             json.loads(args.prepare.read_text()),json.loads(args.resume.read_text()))
     print(json.dumps(result,indent=2,sort_keys=True))

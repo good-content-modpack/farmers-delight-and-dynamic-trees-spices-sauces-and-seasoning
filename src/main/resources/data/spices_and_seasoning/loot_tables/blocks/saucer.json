@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:block",
+  "pools": [{
+    "rolls": 1,
+    "entries": [{"type": "minecraft:item", "name": "spices_and_seasoning:saucer"}],
+    "conditions": [{"condition": "minecraft:survives_explosion"}]
+  }]
+}

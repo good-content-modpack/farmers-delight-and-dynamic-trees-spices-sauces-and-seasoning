@@ -67,6 +67,36 @@ public final class PaidServingGameTests {
         });
     }
     @GameTest(template="empty",timeoutTicks=360)
+    public static void paidCandleCakeKeepsLedgerThroughDecorationAndStalePreview(GameTestHelper h) {
+        withPlayer(h,f -> {
+            BlockPos pos=f.place(Blocks.CAKE,250,new BlockPos(4,2,4));
+            var intact=h.getLevel().getBlockState(pos);
+            f.player.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(Items.CANDLE));
+            h.assertTrue(f.click(pos).consumesAction() && h.getLevel().getBlockState(pos).is(Blocks.CANDLE_CAKE),"native candle application");
+            ledger(h,pos,7,250);
+            h.getLevel().setBlockAndUpdate(pos,intact);
+            ledger(h,pos,7,250);
+            f.player.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(Items.CANDLE));
+            h.assertTrue(f.click(pos).consumesAction() && h.getLevel().getBlockState(pos).is(Blocks.CANDLE_CAKE),"native redecoration");
+            f.player.setItemInHand(InteractionHand.MAIN_HAND,ItemStack.EMPTY);
+            double plain=SpiceApi.resolveUnits(f.player,new ItemStack(Items.CAKE));
+            f.observer.arm(plain/7+35*PER_MB);
+            h.assertTrue(f.click(pos).consumesAction(),"candle cake delegates a real paid bite");
+            f.observer.completed();
+            var bitten=h.getLevel().getBlockState(pos);
+            h.assertTrue(bitten.is(Blocks.CAKE) && bitten.getValue(CakeBlock.BITES)==1,"native first bite removed the candle");
+            var stale=PlacedFoodAdapters.preview(h.getLevel(),pos,intact,new ItemStack(Items.CAKE));
+            h.assertTrue(SeasoningNbt.read(stale).orElseThrow().totalMb()==0,"stale seven-portion preview returns no dose");
+            ledger(h,pos,6,215);
+            var now=PlacedFoodAdapters.preview(h.getLevel(),pos,bitten,new ItemStack(Items.CAKE));
+            h.assertTrue(SeasoningNbt.read(now).orElseThrow().totalMb()==35,"canonical six-portion preview still sees paid seasoning");
+            var saved=PlacedSeasoningData.get(h.getLevel()).save(new CompoundTag());
+            h.assertTrue(PlacedSeasoningData.load(saved).find(pos,bitten,6).orElseThrow().dose().totalMb()==215,"paid remainder round-trips");
+            f.succeed();
+        });
+    }
+
+    @GameTest(template="empty",timeoutTicks=360)
     public static void paidPieFullHungerBitesAndKnifeExtraction(GameTestHelper h) {
         withPlayer(h,f -> {
             Block block=ModBlocks.APPLE_PIE.get(); PieBlock pie=(PieBlock)block;
@@ -140,8 +170,7 @@ public final class PaidServingGameTests {
         });
     }
     private static void ledger(GameTestHelper h,BlockPos pos,int expectedRemaining,int expectedMb) {
-        // Observe serialization, not find(): find() intentionally clears stale rows and
-        // must not accidentally repair the state being tested before the assertion.
+        // Inspect serialized rows, including any stale entries that a read-only lookup hides.
         ListTag rows=PlacedSeasoningData.get(h.getLevel()).save(new CompoundTag()).getList("entries",Tag.TAG_COMPOUND);
         int matches=0;
         for(int i=0;i<rows.size();i++) {

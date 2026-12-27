@@ -118,6 +118,28 @@ public final class SeasoningGameTests {
         h.assertTrue(PlacedSeasoningData.get(level).find(pos,state,4).isEmpty(),"actual replacement clears stale ledger"); h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=10)
+    public static void unknownServingDataCannotBeOverwritten(GameTestHelper h) {
+        BlockPos pos=h.absolutePos(new BlockPos(2,2,2));
+        var state=Blocks.CAKE.defaultBlockState();
+        var paid=new PortionLedger(7,NativeSauces.dose("chilli_sauce",50));
+        var valid=new PlacedSeasoningData(); valid.put(pos,state,paid);
+        var latest=valid.save(new CompoundTag());
+        var future=latest.copy(); future.putInt("v",2); future.putString("unrecognized","must survive");
+        var damaged=latest.copy(); damaged.putInt("entries",1);
+        for (var raw : java.util.List.of(future,damaged)) {
+            var loaded=PlacedSeasoningData.load(raw);
+            loaded.clear(pos);
+            loaded.put(pos.east(),state,paid);
+            loaded.consume(pos,state,7);
+            h.assertTrue(!loaded.isDirty() && loaded.find(pos.east(),state,7).isEmpty()
+                    && loaded.save(new CompoundTag()).equals(raw),"unknown data stays opaque, write-disabled and byte-equivalent in NBT");
+        }
+        h.assertTrue(PlacedSeasoningData.load(latest).find(pos,state,7).orElseThrow().dose().totalMb()==50,
+                "previous valid v1 schema remains readable");
+        h.succeed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=10)
     public static void nativePlayerBreakClearsPlacedCakeAndFeast(GameTestHelper h) {
         var level=h.getLevel();
         var player=FakePlayerFactory.get(level,new com.mojang.authlib.GameProfile(UUID.randomUUID(),"SpiceBreak"));

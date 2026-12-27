@@ -221,6 +221,72 @@ public final class CultivationGameTests {
     @GameTest(templateNamespace=MOD,template="empty",timeoutTicks=80) public static void garlic(GameTestHelper h){growthAndHarvest(h,PlantKind.GARLIC);}
     @GameTest(templateNamespace=MOD,template="empty",timeoutTicks=80) public static void onion(GameTestHelper h){growthAndHarvest(h,PlantKind.ONION);}
     @GameTest(templateNamespace=MOD,template="empty",timeoutTicks=80) public static void sichuan(GameTestHelper h){growthAndHarvest(h,PlantKind.SICHUAN_PEPPER);}
+    @GameTest(templateNamespace=MOD,template="empty",timeoutTicks=50)
+    public static void maturePepperRetriesWithLateWaterAndSupportWithoutGrowingAFourthStem(GameTestHelper h) {
+        var root = setup(h,PlantKind.BLACK_PEPPER);
+        var level = h.getLevel();
+        var plant = (SpicePlantBlock) CultivationContent.block("black_pepper_plant");
+        var mature = plant.defaultBlockState().setValue(SpicePlantBlock.AGE,7);
+        var farmland = Blocks.FARMLAND.defaultBlockState();
+        level.setBlock(root.below(),farmland,3);
+        level.setBlock(root.west().below(),Blocks.STONE.defaultBlockState(),3);
+        for (int i=1;i<=3;i++) level.setBlock(root.above(i),Blocks.AIR.defaultBlockState(),3);
+        level.setBlock(root.above(4),Blocks.GLASS.defaultBlockState(),3);
+        level.setBlock(root.south().above(2),Blocks.GLOWSTONE.defaultBlockState(),3);
+        level.setBlock(root,mature,3);
+        var grow = new net.minecraft.world.level.levelgen.LegacyRandomSource(2) {
+            @Override public int nextInt(int bound) { return 0; }
+        };
+        h.runAfterDelay(5,() -> {
+            plant.randomTick(mature,level,root,grow);
+            check(h,level.isEmptyBlock(root.above()),"Dry mature pepper cannot extend");
+            level.setBlock(root.below(),farmland.setValue(net.minecraft.world.level.block.FarmBlock.MOISTURE,7),3);
+            plant.randomTick(mature,level,root,grow);
+            check(h,level.isEmptyBlock(root.above()),"Root hydration cannot replace lateral upper support");
+            for (int i=1;i<=3;i++) level.setBlock(root.east().above(i),Blocks.OAK_LOG.defaultBlockState(),3);
+            plant.randomTick(mature,level,root,grow);
+            check(h,level.getBlockState(root)==mature && level.getBlockState(root.above()).is(plant),"A mature vine extends using only its root's hydrated soil");
+            level.setBlock(root.above(),mature,3);
+            plant.randomTick(mature,level,root.above(),grow);
+            check(h,level.getBlockState(root.above(2)).is(plant),"Water reaches the third segment");
+            level.setBlock(root.above(2),mature,3);
+            plant.randomTick(mature,level,root.above(2),grow);
+            check(h,level.isEmptyBlock(root.above(3)),"Three-segment limit survives eligible fourth site");
+            level.setBlock(root.above(2),Blocks.AIR.defaultBlockState(),3);
+            plant.randomTick(mature,level,root.above(),grow);
+            check(h,level.getBlockState(root.above())==mature && level.getBlockState(root.above(2)).is(plant),"Mature middle stem retries after loss without resetting");
+            h.succeed();
+        });
+    }
+
+    @GameTest(templateNamespace=MOD,template="empty",timeoutTicks=40)
+    public static void sichuanThornsHurtMovingMobsButNotTheirOwnDrops(GameTestHelper h) {
+        var pos = setup(h, PlantKind.SICHUAN_PEPPER);
+        var level = h.getLevel();
+        var shrub = (SpicePlantBlock) CultivationContent.block("sichuan_pepper_plant");
+        level.setBlock(pos, shrub.defaultBlockState().setValue(SpicePlantBlock.AGE,7), 3);
+        var ripe = level.getBlockState(pos);
+        check(h, shrub.harvest(level,pos,ripe,false), "a normal Sichuan harvest is committed");
+        var cut = level.getBlockState(pos);
+        check(h, cut.getValue(SpicePlantBlock.AGE)==3, "harvest leaves a thorn-active shrub");
+        var drops = level.getEntitiesOfClass(ItemEntity.class,new AABB(pos).inflate(2),
+                e -> e.getItem().is(CultivationContent.item("sichuan_pepper_fruit")));
+        check(h, drops.stream().mapToInt(e -> e.getItem().getCount()).sum()==3, "one harvest emits exactly three fruit");
+        for (var drop : drops) {
+            short health = drop.saveWithoutId(new net.minecraft.nbt.CompoundTag()).getShort("Health");
+            drop.setDeltaMovement(.2,0,0);
+            shrub.entityInside(cut,level,pos,drop);
+            check(h, drop.saveWithoutId(new net.minecraft.nbt.CompoundTag()).getShort("Health")==health,
+                    "thorn callback cannot damage the fruit it spawned");
+        }
+        var mob = h.spawn(net.minecraft.world.entity.EntityType.ZOMBIE, h.relativePos(pos));
+        mob.setDeltaMovement(.2,0,0);
+        float health = mob.getHealth();
+        shrub.entityInside(cut,level,pos,mob);
+        check(h, mob.getHealth()<health, "the same callback still hurts a moving living mob");
+        h.succeed();
+    }
+
     @GameTest(templateNamespace=MOD,template="empty",timeoutTicks=80)
     public static void realCraftingPreparationAndPropagationRemainders(GameTestHelper h) {
         var level=h.getLevel();var player=isolatedPlayer(h,"crafting");

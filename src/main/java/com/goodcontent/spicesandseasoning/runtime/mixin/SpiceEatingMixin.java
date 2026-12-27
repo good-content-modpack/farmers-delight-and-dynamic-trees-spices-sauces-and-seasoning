@@ -16,7 +16,7 @@ public abstract class SpiceEatingMixin {
     @Redirect(method = "use", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/entity/player/Player;canEat(Z)Z"))
     private boolean spice$canEat(Player player, boolean alwaysEat, Level level, Player user, InteractionHand hand) {
-        return player.canEat(alwaysEat) || SpiceMath.canEat(player.getFoodData().getFoodLevel(),
-                player.getFoodData().getSaturationLevel(), SpiceApi.resolveUnits(player, player.getItemInHand(hand)));
+        return player.canEat(alwaysEat) || SpiceMath.allowsExtraBite(player.getFoodData().getFoodLevel(),
+                player.getFoodData().getSaturationLevel(), () -> SpiceApi.resolveUnits(player, player.getItemInHand(hand)));
     }
 }

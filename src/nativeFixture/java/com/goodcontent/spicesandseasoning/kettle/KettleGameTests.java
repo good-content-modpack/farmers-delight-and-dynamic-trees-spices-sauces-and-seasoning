@@ -44,6 +44,16 @@ public final class KettleGameTests {
         h.assertTrue(!kettle.inventory.isItemValid(1,tagged),"metadata ingredient rejected");
         h.succeed();
     }
+    @GameTest(template="empty",timeoutTicks=30)
+    public static void dedicatedServerCanBuildSauceBottleTooltip(GameTestHelper h) {
+        var value = SauceBottleItem.full(com.goodcontent.spicesandseasoning.sauce.NativeSauces.named("chilli_sauce"), 1);
+        var lines = value.getTooltipLines(null, net.minecraft.world.item.TooltipFlag.Default.NORMAL);
+        h.assertTrue(lines.stream().anyMatch(line -> line.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents text
+                && text.getKey().equals("tooltip.spices_and_seasoning.sauce_bottle.splashes")),
+                "dedicated tooltip retains common bottle detail without client classes");
+        h.succeed();
+    }
+
     @GameTest(template="empty",timeoutTicks=1250)
     public static void reservedInputsPauseAndFinishExactlyOnce(GameTestHelper h) {
         var kettle = setup(h, false);
@@ -85,6 +95,32 @@ public final class KettleGameTests {
             h.succeed();
         });
     }
+    @GameTest(template="empty",timeoutTicks=30)
+    public static void stirDoesNotPayInputsSubstitutedBySecondViewer(GameTestHelper h) {
+        var kettle = setup(h, false);
+        var level = h.getLevel();
+        var actor = FakePlayerFactory.get(level, new com.mojang.authlib.GameProfile(UUID.randomUUID(), "StirOwner"));
+        var other = FakePlayerFactory.get(level, new com.mojang.authlib.GameProfile(UUID.randomUUID(), "StirEditor"));
+        var pos = kettle.getBlockPos();
+        for (var player : new net.minecraftforge.common.util.FakePlayer[]{actor, other}) {
+            player.setPos(pos.getX()+.5, pos.getY()+.5, pos.getZ()+.5);
+            player.containerMenu = new KettleMenu(6, player.getInventory(), kettle, kettle.data);
+        }
+        kettle.stir(actor, 0);
+        KettleBlockEntity.tick(level, pos, level.getBlockState(pos), kettle);
+        h.assertTrue(kettle.data.get(3) == 1, "first viewer established a valid hold");
+        other.containerMenu.setCarried(new ItemStack(CultivationContent.item("garlic"), 4));
+        other.containerMenu.clicked(0, 0, net.minecraft.world.inventory.ClickType.PICKUP, other);
+        h.assertTrue(kettle.canStart() && kettle.inventory.getStackInSlot(0).is(CultivationContent.item("garlic")), "second viewer supplied another valid recipe");
+        kettle.stir(actor, 1);
+        h.assertTrue(kettle.data.get(3) == 0 && kettle.batch() == null && kettle.water.getFluidAmount() == 1000,
+                "holding input snapshot cancels without debiting the substituted ingredients");
+        var tagged = new ItemStack(Items.GLASS_BOTTLE, 4); tagged.getOrCreateTag().putString("reserved", "keep");
+        kettle.inventory.setStackInSlot(6, tagged);
+        h.assertTrue(!kettle.reserve() && ItemStack.matches(kettle.inventory.getStackInSlot(6), tagged), "tagged bottle escrow is refused before mutation");
+        h.succeed();
+    }
+
     @GameTest(template="empty",timeoutTicks=30)
     public static void savedEscrowAndBreakRefund(GameTestHelper h) {
         var kettle = setup(h,false);

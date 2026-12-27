@@ -74,9 +74,5 @@ public final class SauceBottleItem extends Item {
                 String.format(Locale.ROOT, "%.2f", units)));
         tooltip.add(Component.translatable("tooltip.spices_and_seasoning.sauce_bottle.heat",
                 String.format(Locale.ROOT, "%.2f", com.goodcontent.spicesandseasoning.core.SpiceMath.hpCost(units) / 2)));
-        if (net.minecraft.client.gui.screens.Screen.hasShiftDown()) value.composition().roots().forEach((id, root) ->
-                tooltip.add(Component.translatable("item.spices_and_seasoning." + id).append(Component.literal(": "
-                        + root.equivalentPerMb().n() * 50 + "/" + root.equivalentPerMb().d()
-                        + " equivalents/splash; potency " + root.potencyAtProduction().n() + "/" + root.potencyAtProduction().d()))));
     }
 }

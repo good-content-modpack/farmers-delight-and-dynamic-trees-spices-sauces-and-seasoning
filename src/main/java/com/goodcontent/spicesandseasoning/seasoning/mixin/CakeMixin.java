@@ -3,7 +3,6 @@ package com.goodcontent.spicesandseasoning.seasoning.mixin;
 import com.goodcontent.spicesandseasoning.api.SpiceApi;
 import com.goodcontent.spicesandseasoning.seasoning.*;
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.food.FoodData;
 import net.minecraft.world.item.*;
@@ -13,7 +12,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.event.ForgeEventFactory;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.*;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(CakeBlock.class)
 public abstract class CakeMixin {
@@ -36,8 +34,8 @@ public abstract class CakeMixin {
                 ForgeEventFactory.onItemUseFinish(player,serving,0,ItemStack.EMPTY);
         });
     }
-    @Inject(method="eat",at=@At("RETURN"))
-    private static void spicy$commit(LevelAccessor access,BlockPos pos,BlockState state,Player player,CallbackInfoReturnable<InteractionResult> cir) {
-        if(access instanceof Level level && cir.getReturnValue().consumesAction()) PlacedFoodAdapters.completed(level,pos,state);
+    @Redirect(method="eat",at=@At(value="INVOKE",target="Lnet/minecraft/world/level/LevelAccessor;setBlock(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;I)Z"))
+    private static boolean spicy$commit(LevelAccessor access,BlockPos pos,BlockState next,int flags) {
+        return PlacedFoodAdapters.setCakeBite(access,pos,next,flags);
     }
 }

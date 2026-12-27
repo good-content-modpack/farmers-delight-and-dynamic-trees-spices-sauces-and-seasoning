@@ -94,7 +94,7 @@ def kaleidoscopeDependency = "goodcontent.kc.local:kaleidoscope-cookery:${kaleid
 def physiologyRoot = file('../diet-nutrition-and-metabolism')
 def physiologyManifest = file('docs/physiology-source-api-manifest.sha256')
 def hashBytes = { bytes -> java.security.MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString() }
-if (!physiologyManifest.isFile() || hashBytes(physiologyManifest.bytes) != '1b08b5a8389126822551cca59671b8b335182085b5d2fe8eb907c8aac2408e09')
+if (!physiologyManifest.isFile() || hashBytes(physiologyManifest.bytes) != '2a62ebd9cccecdc2840e8548468ec3cbc1171c54238bd4ae3331bd7b53e23040')
     throw new GradleException('Missing/unreviewed source-built Physiology API manifest')
 physiologyManifest.eachLine { line ->
     if (line && !line.startsWith('#')) {
@@ -212,7 +212,8 @@ tasks.register('prepareLifecycleFixture') {
         if (lifecyclePhase == null) throw new GradleException('Explicit -PlifecyclePhase=prepare|resume required')
         if (!providers.gradleProperty('acceptFixtureEula').map { it == 'true' }.getOrElse(false))
             throw new GradleException('Explicit scoped disposable lifecycle EULA acceptance required')
-        def directory = lifecycleRun.get().asFile
+        def directory = lifecycleRun.get().asFile.absoluteFile
+        if (directory.canonicalFile != directory) throw new GradleException('Refusing redirected lifecycle attempt directory')
         def receipts = new File(directory,'receipts')
         if (lifecyclePhase == 'prepare') {
             if (directory.exists()) throw new GradleException("Lifecycle attempt already exists: ${directory}")
@@ -223,8 +224,35 @@ tasks.register('prepareLifecycleFixture') {
             throw new GradleException('Resume requires same owned world and completed prepare receipt')
     }
 }
-if (lifecyclePhase != null) tasks.matching { it.name == 'prepareRunServer' }.configureEach {
-    dependsOn tasks.named('prepareLifecycleFixture')
+if (lifecyclePhase != null) {
+    tasks.matching { it.name == 'prepareRunServer' }.configureEach {
+        dependsOn tasks.named('prepareLifecycleFixture')
+    }
+    tasks.matching { it.name == 'runServer' }.configureEach {
+        doFirst {
+            def directory = lifecycleRun.get().asFile.absoluteFile
+            if (workingDir.absoluteFile != directory || directory.canonicalFile != directory)
+                throw new GradleException('Refusing redirected lifecycle working directory')
+            def locationOverrides = ['--world', '--universe', '--level-name']
+            if ((args ?: []).any { arg -> locationOverrides.any { flag -> arg == flag || arg.startsWith(flag + '=') } }
+                    || allJvmArgs.any { it.startsWith('-Duser.dir=') })
+                throw new GradleException('Lifecycle world location must not be overridden')
+            def properties = new File(directory, 'server.properties')
+            if (!java.nio.file.Files.isRegularFile(properties.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                    || properties.canonicalFile != properties.absoluteFile)
+                throw new GradleException('Refusing irregular lifecycle server.properties')
+            def settings = new Properties()
+            properties.withInputStream { settings.load(it) }
+            if (settings.getProperty('level-name') != 'world')
+                throw new GradleException('Lifecycle level-name must be world')
+            if (lifecyclePhase == 'resume') {
+                project.exec {
+                    commandLine 'python3', '-B', 'scripts/kettle_lifecycle.py', 'check-resume',
+                            '--work-root', directory.parentFile.absolutePath, '--attempt', attemptId
+                }
+            }
+        }
+    }
 }
 
 tasks.register('verifyFast') {

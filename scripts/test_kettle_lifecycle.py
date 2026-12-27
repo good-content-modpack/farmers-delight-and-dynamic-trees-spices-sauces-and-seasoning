@@ -1,5 +1,7 @@
 import copy
+import hashlib
 import importlib.util
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -45,6 +47,39 @@ class LifecycleProtocolTests(unittest.TestCase):
             self.assertFalse(Path(result["world"]).exists())
             with self.assertRaises(module.ProtocolError):
                 module.plan(Path("/srv/shared-world"),str(uuid4()))
+
+    def test_prelaunch_resume_rejects_redirected_world_mismatched_proof_and_changed_region(self):
+        with tempfile.TemporaryDirectory(dir='/home/dev/.tmp') as directory:
+            root = Path(directory)
+            first, _ = fixtures()
+            attempt = first['attempt']
+            world = root / attempt / 'world'
+            receipts = root / attempt / 'receipts'
+            (world / 'region').mkdir(parents=True)
+            receipts.mkdir()
+            (world / 'level.dat').write_bytes(b'prepared fixture')
+            region = world / 'region/r.16.16.mca'
+            region.write_bytes(b'closed region')
+            first.update(worldPath=str(world), rootMustVerifyProcessExit=True,
+                         closedRegionSha256=hashlib.sha256(region.read_bytes()).hexdigest())
+            marker = world / 'bottle-kettle-fixture-owner.json'
+            proof = receipts / 'prepare.raw.json'
+            owner = {key: first[key] for key in ('attempt', 'worldUuid', 'worldPath')}
+            marker.write_text(json.dumps(owner)); proof.write_text(json.dumps(first))
+            module.check_resume(root, attempt)
+            elsewhere = world.with_name('other-save')
+            world.rename(elsewhere); world.symlink_to(elsewhere, target_is_directory=True)
+            with self.assertRaisesRegex(module.ProtocolError, 'redirected or missing'):
+                module.check_resume(root, attempt)
+            world.unlink(); elsewhere.rename(world)
+            proof.write_text(json.dumps(dict(first, worldUuid=str(uuid4()))))
+            with self.assertRaisesRegex(module.ProtocolError, 'world identity mismatch'):
+                module.check_resume(root, attempt)
+            proof.write_text(json.dumps(first)); region.write_bytes(b'changed region')
+            with self.assertRaisesRegex(module.ProtocolError, 'region changed'):
+                module.check_resume(root, attempt)
+            self.assertEqual(region.read_bytes(), b'changed region')
+            self.assertEqual(json.loads(marker.read_text()), owner)
 
     def test_valid_synthetic_pair_is_protocol_only_not_native_acceptance(self):
         first,second=fixtures()

@@ -3,6 +3,7 @@ package com.goodcontent.spicesandseasoning.sauce.create;
 import com.goodcontent.spicesandseasoning.api.SpiceCatalog;
 import com.goodcontent.spicesandseasoning.kettle.KettleBatch;
 import com.goodcontent.spicesandseasoning.kettle.KettleBlockEntity;
+import com.goodcontent.spicesandseasoning.kettle.MachineSavedInputs;
 import com.goodcontent.spicesandseasoning.kettle.RecoveryFlaskItem;
 import com.goodcontent.spicesandseasoning.kettle.ReservedSauceBatch;
 import com.goodcontent.spicesandseasoning.sauce.SauceBottleData;
@@ -15,7 +16,6 @@ import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -43,7 +43,6 @@ import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.capability.IFluidHandler;
 import net.minecraftforge.fluids.capability.templates.FluidTank;
 import net.minecraftforge.items.IItemHandler;
-import net.minecraftforge.items.ItemStackHandler;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.network.NetworkHooks;
 import org.jetbrains.annotations.Nullable;
@@ -56,14 +55,9 @@ public final class SauceMachineEntity extends KineticBlockEntity implements Menu
     private final boolean saucer;
     /** Maker: 0..5 ingredients, 6 bottles, 7 product, 8 returned buckets.
      * Saucer: 0 food, 1 bottle supply, 2 active partial, 3 food out, 4 empty glass. */
-    public final ItemStackHandler inventory = new ItemStackHandler(9) {
+    public final MachineSavedInputs.Inventory inventory = new MachineSavedInputs.Inventory(9) {
         @Override protected void onContentsChanged(int slot) { setChanged(); }
-        @Override public boolean isItemValid(int slot, ItemStack stack) {
-            if (saucer) return slot == 0 && (stack.isEdible() || PlacedFoodAdapters.isSupportedItem(stack))
-                    || slot == 1 && SauceBottleItem.read(stack).isPresent();
-            return slot < 6 && KettleBlockEntity.ingredient(stack)
-                    || slot == 6 && stack.is(Items.GLASS_BOTTLE) && !stack.hasTag();
-        }
+        @Override public boolean isItemValid(int slot, ItemStack stack) { return acceptsInput(saucer, slot, stack); }
         @Override public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
             return isItemValid(slot, stack) ? super.insertItem(slot, stack, simulate) : stack;
         }
@@ -75,6 +69,7 @@ public final class SauceMachineEntity extends KineticBlockEntity implements Menu
     private ReservedSauceBatch batch;
     private SaucerJob job;
     private CompoundTag corrupt;
+    private boolean recoveryDropped;
     private int workRemainder;
     private int setting = 1;
     private String waiting = "missing_recipe";
@@ -109,6 +104,15 @@ public final class SauceMachineEntity extends KineticBlockEntity implements Menu
         // Pinned Create 6.0.8 stores this value for network diagnostics and stress re-evaluation.
         lastStressApplied = saucer ? 4 : 8;
         return lastStressApplied;
+    }
+    static boolean acceptsInput(boolean saucer, int slot, ItemStack stack) {
+        if (saucer) return slot == 0 && saucerFood(stack)
+                || slot == 1 && SauceBottleItem.read(stack).isPresent();
+        return slot >= 0 && slot < 6 && KettleBlockEntity.ingredient(stack)
+                || slot == 6 && stack.is(Items.GLASS_BOTTLE) && !stack.hasTag();
+    }
+    private static boolean saucerFood(ItemStack stack) {
+        return !stack.isEmpty() && (stack.isEdible() || PlacedFoodAdapters.isSupportedItem(stack));
     }
     public boolean saucer() { return saucer; }
     public int setting() { return setting; }
@@ -201,18 +205,22 @@ public final class SauceMachineEntity extends KineticBlockEntity implements Menu
         if (water.getFluidAmount() != 1000 || water.getFluid().getFluid() != Fluids.WATER || water.getFluid().hasTag()) {
             waiting = "missing_water"; return false;
         }
-        if (inventory.getStackInSlot(6).getCount() < 4 || !inventory.getStackInSlot(6).is(Items.GLASS_BOTTLE)) {
+        if (inventory.getStackInSlot(6).getCount() < 4 || !inventory.isItemValid(6, inventory.getStackInSlot(6))) {
             waiting = "missing_bottles"; return false;
         }
         List<ItemStack> escrow = new ArrayList<>();
         List<KettleBatch.SlotInput> equivalents = new ArrayList<>();
+        var preparations = SpiceCatalog.preparations();
+        if (ghost.stream().anyMatch(selection -> !preparations.containsKey(selection.id().toString()))) {
+            waiting = "invalid_ingredients"; return false;
+        }
         int[] counts = new int[6];
         for (int slot = 0; slot < 6; slot++) {
             ItemStack stack = inventory.getStackInSlot(slot);
             ResourceLocation id = stack.isEmpty() ? null : ForgeRegistries.ITEMS.getKey(stack.getItem());
             int required = 0;
             if (id != null) for (Selection selection : ghost) if (selection.id().equals(id)) required += selection.count();
-            if (!stack.isEmpty() && (!KettleBlockEntity.ingredient(stack) || required == 0)) {
+            if (!stack.isEmpty() && (stack.hasTag() || !preparations.containsKey(id == null ? "" : id.toString()) || required == 0)) {
                 waiting = "invalid_ingredients"; return false;
             }
             int already = 0;
@@ -220,8 +228,8 @@ public final class SauceMachineEntity extends KineticBlockEntity implements Menu
                 already += counts[previous];
             counts[slot] = Math.min(stack.getCount(), Math.max(0, required-already));
             escrow.add(stack.copyWithCount(counts[slot]));
-            var equivalent = id == null ? null : SpiceCatalog.preparations().get(id.toString());
-            equivalents.add(equivalent == null ? new KettleBatch.SlotInput("!empty", 1, 0)
+            var equivalent = id == null ? null : preparations.get(id.toString());
+            equivalents.add(counts[slot] == 0 ? new KettleBatch.SlotInput("!empty", 1, 0)
                     : new KettleBatch.SlotInput(equivalent.rootId(), equivalent.rootEquivalents(), counts[slot]));
         }
         for (Selection selection : ghost) {
@@ -233,7 +241,7 @@ public final class SauceMachineEntity extends KineticBlockEntity implements Menu
         try { composition = SauceComposition.of(equivalents, java.util.Arrays.stream(counts).boxed().toList(), SpiceCatalog.roots()); }
         catch (RuntimeException invalid) { waiting = "invalid_data"; return false; }
         if (!canOutput(7, SauceBottleItem.full(composition, 4))) { waiting = "blocked_output"; return false; }
-        ReservedSauceBatch paid = new ReservedSauceBatch(escrow, new ItemStack(Items.GLASS_BOTTLE, 4), 1000, composition, 0, false);
+        ReservedSauceBatch paid = new ReservedSauceBatch(escrow, new ItemStack(Items.GLASS_BOTTLE, 4), 1000, composition, equivalents, 0, false);
         for (int i = 0; i < 6; i++) if (counts[i] > 0) {
             ItemStack remaining = inventory.getStackInSlot(i).copy(); remaining.shrink(counts[i]); inventory.setStackInSlot(i, remaining);
         }
@@ -263,6 +271,7 @@ public final class SauceMachineEntity extends KineticBlockEntity implements Menu
     }
     public boolean busySaucer() { return job != null; }
     public boolean invalidState() { return corrupt != null; }
+    boolean hasRecoveryDrop() { return invalidState() || recoveryDropped; }
     public void dropContents() {
         if (level == null || level.isClientSide) return;
         for (int slot = 0; slot < inventory.getSlots(); slot++) {
@@ -284,8 +293,9 @@ public final class SauceMachineEntity extends KineticBlockEntity implements Menu
         water.drain(1000, IFluidHandler.FluidAction.EXECUTE);
         if (corrupt != null) {
             ItemStack recovery = new ItemStack(saucer ? SauceMachineContent.SAUCER_ITEM.get() : SauceMachineContent.MAKER_ITEM.get());
-            recovery.getOrCreateTagElement("BlockEntityTag").put("JobOrBatch", corrupt.copy());
-            net.minecraft.world.level.block.Block.popResource(level, worldPosition, recovery); corrupt = null;
+            recovery.getOrCreateTagElement("BlockEntityTag").put("Corrupt", corrupt.copy());
+            net.minecraft.world.level.block.Block.popResource(level, worldPosition, recovery);
+            recoveryDropped = true; corrupt = null;
         }
     }
     @Override protected void write(CompoundTag tag, boolean clientPacket) {
@@ -308,37 +318,66 @@ public final class SauceMachineEntity extends KineticBlockEntity implements Menu
     }
     @Override protected void read(CompoundTag tag, boolean clientPacket) {
         super.read(tag, clientPacket);
-        inventory.deserializeNBT(tag.getCompound("Inventory"));
-        batch = null; job = null; corrupt = null;
-        workRemainder = tag.getInt("WorkRemainder");
-        if (workRemainder < 0 || workRemainder >= 32) { corrupt = tag.copy(); return; }
-        if (!saucer) {
-            water.readFromNBT(tag.getCompound("Water"));
-            List<Selection> read = new ArrayList<>();
-            if (tag.contains("Ghost", Tag.TAG_LIST)) for (Tag raw : tag.getList("Ghost", Tag.TAG_COMPOUND)) {
-                CompoundTag entry = (CompoundTag) raw;
-                if (!entry.getAllKeys().equals(Set.of("id", "count")) || !entry.contains("id", Tag.TAG_STRING)
-                        || !entry.contains("count", Tag.TAG_INT)) { corrupt = tag.copy(); return; }
-                try { read.add(new Selection(new ResourceLocation(entry.getString("id")), entry.getInt("count"))); }
-                catch (RuntimeException invalid) { corrupt = tag.copy(); return; }
-            }
-            if (read.size() > 6 || read.stream().anyMatch(e -> !SpiceCatalog.preparations().containsKey(e.id().toString()))
-                    || read.stream().map(Selection::id).distinct().count() != read.size()) { corrupt = tag.copy(); return; }
-            ghost = List.copyOf(read);
-            if (tag.contains("Batch")) {
-                if (!tag.contains("Batch", Tag.TAG_COMPOUND)) { corrupt = tag.copy(); return; }
-                batch = ReservedSauceBatch.read(tag.getCompound("Batch")).orElse(null);
-                if (batch == null) corrupt = tag.copy();
-            }
+        batch = null; job = null; ghost = List.of(); setting = 1;
+        corrupt = MachineSavedInputs.opaque(tag.get("Corrupt"));
+        // Already issued recovery items used JobOrBatch. Never decode that field as live escrow.
+        if (corrupt == null) corrupt = MachineSavedInputs.opaque(tag.get("JobOrBatch"));
+        else quarantine(tag, "JobOrBatch");
+        if (!inventory.loadSaved(tag.get("Inventory"), this::validSavedItem)) quarantine(tag, "Inventory");
+        Tag rawWater = tag.get("Water");
+        if (!MachineSavedInputs.loadWater(water, saucer ? null : rawWater) || saucer && rawWater != null)
+            quarantine(tag, "Water");
+        int savedWork = tag.getInt("WorkRemainder");
+        workRemainder = 0;
+        if (tag.contains("WorkRemainder", Tag.TAG_INT) && savedWork >= 0 && savedWork < 32) workRemainder = savedWork;
+        else quarantine(tag, "WorkRemainder");
+        if (saucer) {
+            int savedSetting = tag.getInt("Setting");
+            if (tag.contains("Setting", Tag.TAG_INT) && savedSetting >= 1 && savedSetting <= 5) setting = savedSetting;
+            else quarantine(tag, "Setting");
+            if (tag.get("Job") instanceof CompoundTag raw) job = SaucerJob.read(raw).orElse(null);
+            if (job == null) quarantine(tag, "Job");
+            quarantine(tag, "Batch");
         } else {
-            setting = tag.contains("Setting") ? tag.getInt("Setting") : 1;
-            if (setting < 1 || setting > 5) { corrupt = tag.copy(); return; }
-            if (tag.contains("Job")) {
-                job = SaucerJob.read(tag.getCompound("Job")).orElse(null);
-                if (job == null) corrupt = tag.copy();
-            }
+            if (tag.contains("Ghost") && !loadGhost(tag.get("Ghost"))) quarantine(tag, "Ghost");
+            if (tag.get("Batch") instanceof CompoundTag raw) batch = ReservedSauceBatch.read(raw).orElse(null);
+            if (batch == null) quarantine(tag, "Batch");
+            quarantine(tag, "Job");
         }
-        if (tag.contains("Corrupt")) corrupt = tag.getCompound("Corrupt").copy();
+    }
+    private void quarantine(CompoundTag tag, String key) {
+        corrupt = MachineSavedInputs.preserve(corrupt, key, tag.get(key));
+    }
+    private boolean loadGhost(Tag raw) {
+        if (!(raw instanceof ListTag entries) || entries.size() > 6) return false;
+        List<Selection> read = new ArrayList<>();
+        for (Tag value : entries) {
+            if (!(value instanceof CompoundTag entry) || !entry.getAllKeys().equals(Set.of("id", "count"))
+                    || !entry.contains("id", Tag.TAG_STRING) || !entry.contains("count", Tag.TAG_INT)) return false;
+            ResourceLocation id = ResourceLocation.tryParse(entry.getString("id"));
+            int count = entry.getInt("count");
+            // A stale future recipe is editable, not corruption of an already paid batch.
+            if (id == null || count < 1 || count > 64
+                    || read.stream().anyMatch(selection -> selection.id().equals(id))) return false;
+            read.add(new Selection(id, count));
+        }
+        ghost = List.copyOf(read);
+        return true;
+    }
+    private boolean validSavedItem(int slot, ItemStack stack) {
+        if (!saucer) return switch (slot) {
+            case 7 -> SauceBottleItem.read(stack).filter(value -> value.remainingDoses() == 5).isPresent();
+            case 8 -> stack.is(Items.BUCKET) && !stack.hasTag();
+            default -> inventory.isItemValid(slot, stack);
+        };
+        return switch (slot) {
+            case 0, 1 -> inventory.isItemValid(slot, stack);
+            case 2 -> stack.getCount() == 1 && SauceBottleItem.read(stack).filter(value -> value.remainingDoses() < 5).isPresent();
+            case 3 -> saucerFood(stack)
+                    && SeasoningNbt.read(stack).filter(value -> value.totalMb() > 0).isPresent();
+            case 4 -> stack.is(Items.GLASS_BOTTLE) && !stack.hasTag();
+            default -> false;
+        };
     }
     @Override public <T> LazyOptional<T> getCapability(Capability<T> capability, @Nullable Direction side) {
         if (side != null && capability == ForgeCapabilities.ITEM_HANDLER)
@@ -404,7 +443,12 @@ public final class SauceMachineEntity extends KineticBlockEntity implements Menu
         }
         if (job.progress() == job.doses() * 20) {
             var result = job.result();
-            if (result.isEmpty()) { waiting = "invalid_data"; corrupt = job.save(); return; }
+            if (result.isEmpty()) {
+                waiting = "invalid_data";
+                corrupt = MachineSavedInputs.preserve(corrupt, "Job", job.save());
+                job = null; workRemainder = 0; setChanged();
+                return;
+            }
             ItemStack active = job.partial();
             ItemStack empty = new ItemStack(Items.GLASS_BOTTLE, job.emptyCount());
             if (!canOutput(3, result.get()) || !active.isEmpty() && !inventory.getStackInSlot(2).isEmpty()
@@ -418,7 +462,7 @@ public final class SauceMachineEntity extends KineticBlockEntity implements Menu
     private boolean startSaucer() {
         ItemStack food = inventory.getStackInSlot(0);
         if (food.isEmpty()) { waiting = "missing_food"; return false; }
-        if (!food.isEdible() && !PlacedFoodAdapters.isSupportedItem(food)) { waiting = "invalid_data"; return false; }
+        if (!saucerFood(food)) { waiting = "invalid_data"; return false; }
         var old = SeasoningNbt.read(food);
         if (old.isEmpty()) { waiting = "invalid_data"; return false; }
         if (old.get().totalMb() + setting * SeasoningDose.DOSE_MB > SeasoningDose.MAX_MB) {
@@ -431,7 +475,7 @@ public final class SauceMachineEntity extends KineticBlockEntity implements Menu
         SauceComposition composition = null;
         if (!active.isEmpty()) {
             var value = SauceBottleItem.read(active);
-            if (value.isEmpty()) { waiting = "invalid_data"; return false; }
+            if (value.isEmpty() || active.getCount() != 1) { waiting = "invalid_data"; return false; }
             paid.add(active.copyWithCount(1)); composition = value.get().composition();
             remaining -= Math.min(remaining, value.get().remainingDoses());
         }
@@ -469,7 +513,7 @@ public final class SauceMachineEntity extends KineticBlockEntity implements Menu
     }
     private record SaucerJob(ItemStack food, SauceComposition sauce, int doses, List<ItemStack> bottles, int progress) {
         SaucerJob {
-            if (food == null || food.isEmpty() || food.getCount() != 1 || sauce == null || doses < 1 || doses > 5
+            if (food == null || !saucerFood(food) || food.getCount() != 1 || sauce == null || doses < 1 || doses > 5
                     || bottles == null || bottles.isEmpty() || bottles.size() > 5 || progress < 0 || progress > doses * 20)
                 throw new IllegalArgumentException("Invalid saved saucer job");
             List<ItemStack> copies = new ArrayList<>();
@@ -532,8 +576,9 @@ public final class SauceMachineEntity extends KineticBlockEntity implements Menu
             try {
                 List<ItemStack> bottles = new ArrayList<>();
                 for (Tag raw : tag.getList("bottles", Tag.TAG_COMPOUND)) bottles.add(ItemStack.of((CompoundTag) raw));
-                return java.util.Optional.of(new SaucerJob(ItemStack.of(tag.getCompound("food")), sauce.get(),
-                        tag.getInt("doses"), bottles, tag.getInt("progress")));
+                var restored = new SaucerJob(ItemStack.of(tag.getCompound("food")), sauce.get(),
+                        tag.getInt("doses"), bottles, tag.getInt("progress"));
+                return restored.result().isPresent() ? java.util.Optional.of(restored) : java.util.Optional.empty();
             } catch (RuntimeException invalid) { return java.util.Optional.empty(); }
         }
         void salvage(net.minecraft.world.level.Level level, BlockPos pos) {

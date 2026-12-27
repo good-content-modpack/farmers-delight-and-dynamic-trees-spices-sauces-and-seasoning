@@ -2,9 +2,13 @@ package com.goodcontent.spicesandseasoning.seasoning;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CakeBlock;
+import net.minecraft.world.level.block.CandleCakeBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import vectorwing.farmersdelight.common.block.*;
 import java.util.*;
@@ -34,7 +38,12 @@ public final class PlacedFoodAdapters {
     }
     private PlacedFoodAdapters() {}
     public static synchronized void register(Adapter adapter) { ADAPTERS.add(Objects.requireNonNull(adapter)); }
+    static boolean vanillaCandleCake(BlockState state) {
+        return state.getBlock() instanceof CandleCakeBlock && state.is(BlockTags.CANDLE_CAKES)
+                && "minecraft".equals(net.minecraftforge.registries.ForgeRegistries.BLOCKS.getKey(state.getBlock()).getNamespace());
+    }
     public static int remaining(BlockState state) {
+        if (vanillaCandleCake(state)) return 7;
         for(Adapter a:ADAPTERS) if(a.supports(state)) return Math.max(0,a.remaining(state));
         return 0;
     }
@@ -58,8 +67,26 @@ public final class PlacedFoodAdapters {
     public static void completed(Level level,BlockPos pos,BlockState before) {
         if(level instanceof ServerLevel server) PlacedSeasoningData.get(server).consume(pos,before,remaining(before));
     }
+    /** Native candle cake passes a synthetic unbitten CakeBlock state into eat; snapshot the real one. */
+    public static boolean setCakeBite(LevelAccessor level, BlockPos pos, BlockState next, int flags) {
+        if (!(level instanceof ServerLevel server)) return level.setBlock(pos,next,flags);
+        BlockState before=server.getBlockState(pos);
+        int count=remaining(before), afterCount=remaining(next);
+        var data=PlacedSeasoningData.get(server);
+        var paid=count>0 && afterCount==count-1 && (next.is(before.getBlock())
+                || vanillaCandleCake(before) && next.is(Blocks.CAKE)) ? data.find(pos,before,count) : Optional.<PortionLedger>empty();
+        boolean changed=level.setBlock(pos,next,flags);
+        if (changed && level.getBlockState(pos)==next) paid.ifPresent(ledger -> {
+            // On the candle-to-bitten transition onRemove already cleared the old block's entry.
+            var remaining=ledger.consume();
+            if (remaining.isPresent()) data.put(pos,next,remaining.get()); else data.clear(pos);
+        });
+        return changed;
+    }
     public static void replaced(Level level,BlockPos pos,BlockState before,BlockState after) {
-        if(before.getBlock()!=after.getBlock() && level instanceof ServerLevel server)
-            PlacedSeasoningData.get(server).clear(pos);
+        if (before.getBlock()==after.getBlock() || !(level instanceof ServerLevel server)) return;
+        if (before.is(Blocks.CAKE) && before.getValue(CakeBlock.BITES)==0 && vanillaCandleCake(after)
+                || vanillaCandleCake(before) && after.is(Blocks.CAKE) && after.getValue(CakeBlock.BITES)==0) return;
+        PlacedSeasoningData.get(server).clear(pos);
     }
 }

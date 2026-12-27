@@ -129,6 +129,23 @@ public final class SpiceRuntimeGameTests {
         });
     }
 
+    @GameTest(templateNamespace = "spices_and_seasoning", template = "runtime_empty", timeoutTicks = 120)
+    public static void legacyHighHungerCanRefuseNativeItemUseWithoutThrowing(GameTestHelper h) {
+        withPlayer(h, fixture -> {
+            var player = fixture.player;
+            var legacy = new net.minecraft.nbt.CompoundTag();
+            legacy.putInt("foodLevel", 40); legacy.putFloat("foodSaturationLevel", 3);
+            player.getFoodData().readAdditionalSaveData(legacy);
+            var serving = new ItemStack(CultivationContent.item("chilli"));
+            player.setItemInHand(InteractionHand.MAIN_HAND, serving);
+            h.assertTrue(player.getFoodData().getFoodLevel() == 40 && !player.canEat(false), "legacy data really denies vanilla use");
+            var result = serving.use(h.getLevel(), player, InteractionHand.MAIN_HAND);
+            h.assertTrue(result.getResult() == net.minecraft.world.InteractionResult.FAIL && !player.isUsingItem()
+                    && serving.getCount() == 1, "unrepresentable food state never starts or debits a serving");
+            fixture.succeed();
+        });
+    }
+
     private static void withPlayer(GameTestHelper h, Consumer<Fixture> checks) {
         var fixture = new Fixture(h);
         fixture.guard(() -> {

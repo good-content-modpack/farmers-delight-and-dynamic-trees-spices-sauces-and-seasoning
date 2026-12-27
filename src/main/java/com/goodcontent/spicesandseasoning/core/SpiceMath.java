@@ -1,5 +1,7 @@
 package com.goodcontent.spicesandseasoning.core;
 
+import java.util.function.DoubleSupplier;
+
 /** Server/client-shared arithmetic; actual authoritative intake and damage use the serving resolver. */
 public final class SpiceMath {
     public static final double HP_PER_UNIT = 4;
@@ -29,9 +31,17 @@ public final class SpiceMath {
     }
     /** Item consumption eligibility: vanilla hunger/saturation caps, plus a real positive serving dose. */
     public static boolean canEat(int hunger, float saturation, double spiceUnits) {
-        if (hunger < 0 || hunger > 20 || !Float.isFinite(saturation) || saturation < 0)
-            throw new IllegalArgumentException("Invalid food state");
+        if (!supportsFoodState(hunger, saturation)) throw new IllegalArgumentException("Invalid food state");
         double units = nonnegative(spiceUnits);
         return hunger < 20 || saturation < hunger || units > 0;
+    }
+
+    /** Called only after vanilla declines: invalid legacy FoodData must not enable another path. */
+    public static boolean allowsExtraBite(int hunger, float saturation, DoubleSupplier spiceUnits) {
+        return supportsFoodState(hunger, saturation) && canEat(hunger, saturation, spiceUnits.getAsDouble());
+    }
+
+    private static boolean supportsFoodState(int hunger, float saturation) {
+        return hunger >= 0 && hunger <= 20 && Float.isFinite(saturation) && saturation >= 0;
     }
 }

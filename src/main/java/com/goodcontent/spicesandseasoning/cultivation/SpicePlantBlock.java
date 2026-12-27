@@ -9,6 +9,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
@@ -26,6 +27,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 public final class SpicePlantBlock extends BushBlock implements BonemealableBlock {
     public static final IntegerProperty AGE = IntegerProperty.create("age",0,7);
     public static final BooleanProperty LEAF_TAKEN = BooleanProperty.create("leaf_taken");
+    private static final int MAX_VINE_HEIGHT = 3;
     public final PlantKind kind;
     public SpicePlantBlock(PlantKind kind) {
         super(Properties.copy(Blocks.SWEET_BERRY_BUSH).noCollission().randomTicks());
@@ -50,47 +52,74 @@ public final class SpicePlantBlock extends BushBlock implements BonemealableBloc
             BlockPos p=pos.relative(d);
             if (!level.hasChunkAt(p)) continue;
             BlockState s=level.getBlockState(p);
-            moisture |= level.getFluidState(p).is(FluidTags.WATER) || level.getFluidState(p.below()).is(FluidTags.WATER)
-                || (s.is(Blocks.FARMLAND) && s.getValue(FarmBlock.MOISTURE)>0);
+            moisture |= wetNeighbor(level,p,s);
             support |= s.is(BlockTags.LOGS) || s.is(BlockTags.LEAVES) || s.is(Blocks.SCAFFOLDING) || s.is(BlockTags.FENCES);
             space |= s.isAir() && (level.getBlockState(p.below()).is(BlockTags.DIRT) || level.getBlockState(p.below()).is(Blocks.FARMLAND));
         }
-        BlockState soil=level.getBlockState(pos.below());
-        moisture |= soil.is(Blocks.FARMLAND) && soil.getValue(FarmBlock.MOISTURE)>0;
+        moisture |= hydrated(level.getBlockState(pos.below()));
+        if (!moisture && kind==PlantKind.BLACK_PEPPER) {
+            int below = vineBelow(level,pos);
+            if (below > 0 && below < MAX_VINE_HEIGHT) {
+                BlockPos root = pos.below(below);
+                moisture = hydrated(level.getBlockState(root.below()));
+                for (Direction face : Direction.Plane.HORIZONTAL) {
+                    if (moisture) break;
+                    BlockPos neighbor = root.relative(face);
+                    if (level.hasChunkAt(neighbor)) moisture = wetNeighbor(level,neighbor,level.getBlockState(neighbor));
+                }
+            }
+        }
         return kind.physical(level.getBiome(pos).value().getBaseTemperature(),level.getMaxLocalRawBrightness(pos),moisture,support,space);
     }
+    private static boolean hydrated(BlockState state) {
+        return state.is(Blocks.FARMLAND) && state.getValue(FarmBlock.MOISTURE)>0;
+    }
+    private static boolean wetNeighbor(LevelReader level, BlockPos pos, BlockState state) {
+        return level.getFluidState(pos).is(FluidTags.WATER) || level.getFluidState(pos.below()).is(FluidTags.WATER) || hydrated(state);
+    }
+    private int vineBelow(LevelReader level, BlockPos pos) {
+        int below = 0;
+        while (below < MAX_VINE_HEIGHT && pos.getY()-below > level.getMinBuildHeight()
+                && level.getBlockState(pos.below(below+1)).is(this)) below++;
+        return below;
+    }
+    private boolean extensionSite(Level level, BlockPos pos, int age) {
+        return kind==PlantKind.BLACK_PEPPER && age>=3 && !level.isOutsideBuildHeight(pos.above())
+                && level.isEmptyBlock(pos.above()) && vineBelow(level,pos) < MAX_VINE_HEIGHT-1;
+    }
     @Override public void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
-        if (state.getValue(AGE)<7 && eligible(level,pos) && random.nextInt(kind.tickOdds)==0) grow(level,pos,state);
+        int age = state.getValue(AGE);
+        if ((age<7 || extensionSite(level,pos,age)) && eligible(level,pos) && random.nextInt(kind.tickOdds)==0) grow(level,pos,state);
     }
     private void grow(ServerLevel level, BlockPos pos, BlockState state) {
-        if(!level.getBlockState(pos).equals(state)) return;
+        if (level.getBlockState(pos)!=state) return;
         int age=state.getValue(AGE);
-        if (age<7) level.setBlock(pos,state.setValue(AGE,age+1),3);
-        // A supported pepper vine climbs at most three blocks, never forces another chunk.
-        if (kind==PlantKind.BLACK_PEPPER && age==3 && level.isEmptyBlock(pos.above())) {
-            int below=0;
-            for(int i=1;i<=3 && level.getBlockState(pos.below(i)).is(this);i++) below++;
-            if(below<2 && eligible(level,pos.above())) level.setBlock(pos.above(),defaultBlockState(),3);
+        if (age<7) {
+            BlockState next = state.setValue(AGE,age+1);
+            if (!level.setBlock(pos,next,3) || level.getBlockState(pos)!=next) return;
         }
+        // Age-three and older stems retry when support/water arrives or an upper stem is removed.
+        if (extensionSite(level,pos,age) && eligible(level,pos.above())) level.setBlock(pos.above(),defaultBlockState(),3);
     }
     @Override public boolean isValidBonemealTarget(LevelReader reader, BlockPos pos, BlockState state, boolean client) {
-        return reader instanceof Level level && state.getValue(AGE)<7 && eligible(level,pos);
+        return reader instanceof Level level && eligible(level,pos)
+                && (state.getValue(AGE)<7 || extensionSite(level,pos,state.getValue(AGE)) && eligible(level,pos.above()));
     }
-    @Override public boolean isBonemealSuccess(Level level, RandomSource random, BlockPos pos, BlockState state) { return eligible(level,pos); }
+    @Override public boolean isBonemealSuccess(Level level, RandomSource random, BlockPos pos, BlockState state) {
+        return isValidBonemealTarget(level,pos,state,level.isClientSide);
+    }
     @Override public void performBonemeal(ServerLevel level, RandomSource random, BlockPos pos, BlockState state) {
-        if(eligible(level,pos)) grow(level,pos,state);
+        if(isValidBonemealTarget(level,pos,state,false)) grow(level,pos,state);
     }
     public boolean harvest(Level level, BlockPos pos, BlockState state, boolean uproot) {
         if(!state.is(this) || !level.getBlockState(pos).equals(state)) return false;
         boolean productive=kind!=PlantKind.BLACK_PEPPER || level.getBlockState(pos.below()).is(this);
         HarvestPlan plan=HarvestPlan.choose(kind,state.getValue(AGE),state.getValue(LEAF_TAKEN),uproot,productive);
-        if(plan.yields().isEmpty()) return false;
-        if(!level.isClientSide) {
-            if(plan.remove()) level.setBlock(pos,Blocks.AIR.defaultBlockState(),3);
-            else level.setBlock(pos,state.setValue(AGE,plan.nextAge()).setValue(LEAF_TAKEN,plan.leafTaken()),3);
-            for(HarvestPlan.Yield yield:plan.yields()) popResource(level,pos,new ItemStack(CultivationContent.item(yield.item()),yield.count()));
-        }
-        return true;
+        if(level.isClientSide) return !plan.yields().isEmpty();
+        BlockState next = plan.remove() ? Blocks.AIR.defaultBlockState()
+                : state.setValue(AGE,plan.nextAge()).setValue(LEAF_TAKEN,plan.leafTaken());
+        return plan.commit(() -> level.setBlock(pos,next,3) && !level.getBlockState(pos).equals(state),
+                yield -> popResource(level,pos,new ItemStack(CultivationContent.item(yield.item()),yield.count())));
     }
     @Override public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
         if(player.getItemInHand(hand).is(net.minecraft.world.item.Items.BONE_MEAL)) return InteractionResult.PASS;
@@ -101,7 +130,8 @@ public final class SpicePlantBlock extends BushBlock implements BonemealableBloc
         return InteractionResult.SUCCESS;
     }
     @Override public void entityInside(BlockState state, Level level, BlockPos pos, Entity entity) {
-        if(kind==PlantKind.SICHUAN_PEPPER && state.getValue(AGE)>=3 && !level.isClientSide && entity.getDeltaMovement().horizontalDistanceSqr()>0.001)
-            entity.hurt(level.damageSources().sweetBerryBush(),1.0f);
+        if(kind==PlantKind.SICHUAN_PEPPER && state.getValue(AGE)>=3 && !level.isClientSide
+                && entity instanceof LivingEntity living && living.getDeltaMovement().horizontalDistanceSqr()>0.001)
+            living.hurt(level.damageSources().sweetBerryBush(),1.0f);
     }
 }
