@@ -73,6 +73,6 @@ public final class SauceBottleItem extends Item {
         tooltip.add(Component.translatable("tooltip.spices_and_seasoning.sauce_bottle.spice",
                 String.format(Locale.ROOT, "%.2f", units)));
         tooltip.add(Component.translatable("tooltip.spices_and_seasoning.sauce_bottle.heat",
-                String.format(Locale.ROOT, "%.2f", com.goodcontent.spicesandseasoning.core.SpiceMath.hpCost(units) / 2)));
+                String.format(Locale.ROOT, "%.2f", com.goodcontent.spicesandseasoning.runtime.SpiceRuntimeConfig.hpCost(units) / 2)));
     }
 }

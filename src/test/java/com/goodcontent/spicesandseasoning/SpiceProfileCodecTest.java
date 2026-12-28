@@ -46,6 +46,19 @@ final class SpiceProfileCodecTest {
             assertSame(forms, SpiceCatalog.preparations(), json);
         }
     }
+    @Test void overlaysMustBeRepresentableEvenAtMaximumPhysicalBatchSize() {
+        var roots = SpiceCatalog.roots(); var forms = SpiceCatalog.preparations();
+        assertThrows(IllegalArgumentException.class, () -> parse("{\"version\":1,\"roots\":{\"chilli\":0.3333333333333333}}"));
+        assertThrows(IllegalArgumentException.class, () -> new SpiceCatalog.IngredientEquivalent("garlic",4095.999999999));
+        assertThrows(IllegalArgumentException.class,() -> SpiceCatalog.configureProfiles(Map.of("chilli",.3333333333333333),Map.of()));
+        assertSame(roots,SpiceCatalog.roots()); assertSame(forms,SpiceCatalog.preparations());
+        var accepted = parse("{\"version\":1,\"roots\":{\"garlic\":999.999999999999},\"preparations\":{\"other:garlic\":{\"root\":\"garlic\",\"equivalents\":4095.99999999}}}");
+        var slot = new com.goodcontent.spicesandseasoning.kettle.KettleBatch.SlotInput("garlic",accepted.preparations().get("other:garlic").rootEquivalents(),64);
+        var batch = com.goodcontent.spicesandseasoning.sauce.SauceComposition.of(java.util.Collections.nCopies(6,slot),
+                java.util.Collections.nCopies(6,64),accepted.roots());
+        assertTrue(batch.roots().containsKey("garlic"));
+    }
+
     @Test void successfulAtomicPublicationOrNoChange() {
         var roots = SpiceCatalog.roots(); var forms = SpiceCatalog.preparations();
         assertThrows(IllegalArgumentException.class, () -> SpiceCatalog.configureProfiles(Map.of("onion", .2),

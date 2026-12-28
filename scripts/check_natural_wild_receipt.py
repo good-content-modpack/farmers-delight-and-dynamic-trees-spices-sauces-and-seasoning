@@ -6,10 +6,11 @@ import hashlib
 import json
 import math
 from pathlib import Path
+import re
 import struct
 import uuid
 import zlib
-from urllib.parse import unquote
+from urllib.parse import unquote, urlsplit
 
 # Same source-qualified runtime binary as the strict selector/LVT checker.
 # Historical October receipts remain tied to their original checker revision.
@@ -69,6 +70,29 @@ def load(path, maximum=1048576):
     path = Path(path)
     need(path.stat().st_size <= maximum and not path.is_symlink(), "oversize/symlink input")
     return strict_json(path.read_text())
+
+def mapping(value, reason):
+    need(type(value) is dict, reason)
+    return value
+
+
+def backing_jar(source):
+    if source.startswith("jar:"):
+        need(source.endswith("!/"), "non-root JAR code source")
+        source = source[4:-2]
+    parsed = urlsplit(source)
+    need(not parsed.netloc and not parsed.query and not parsed.fragment, "nonlocal code-source URL")
+    path = unquote(parsed.path, errors="strict")
+    if parsed.scheme == "union":
+        # SecureJarHandler encodes the union file-system ID as a path suffix, not a URL fragment.
+        union = re.fullmatch(r"(/.+\.jar)#[0-9]+!/?", path)
+        need(union is not None, "invalid Forge union code source")
+        path = union.group(1)
+    else:
+        need(parsed.scheme == "file", "unsupported code-source URL")
+    need(path.startswith("/"), "nonabsolute code-source path")
+    return path
+
 
 def integer(v, reason="expected integer"):
     need(type(v) is int, reason)
@@ -151,9 +175,13 @@ def inflate(data, mode):
          "compressed NBT budget/truncation/trailing data")
     return out
 
+def region_path(world, cx, cz):
+    return world / "region" / f"r.{cx >> 5}.{cz >> 5}.mca"
+
+
 def anvil(world, p):
     x, y, z = p; cx, cz = x >> 4, z >> 4
-    path = world / "region" / f"r.{cx >> 5}.{cz >> 5}.mca"
+    path = region_path(world, cx, cz)
     need(path.resolve() == path and path.stat().st_size <= 256 * 1024 * 1024, "MCA path/size")
     with path.open("rb") as f:
         f.seek(((cx & 31) + (cz & 31) * 32) * 4)
@@ -172,20 +200,22 @@ def anvil(world, p):
 
 def block_at(nbt, p):
     x, y, z = p
-    sections = [s for s in nbt.get("sections", []) if s.get("Y") == y >> 4]
+    raw_sections = nbt.get("sections", [])
+    need(type(raw_sections) is list, "NBT sections shape")
+    sections = [s for s in raw_sections if mapping(s, "NBT section shape").get("Y") == y >> 4]
     need(len(sections) <= 1, "duplicate section")
     if not sections or "block_states" not in sections[0]:
         return {"name":"minecraft:air", "properties":{}}
-    bs = sections[0]["block_states"]; palette = bs["palette"]
-    need(1 <= len(palette) <= 4096, "palette size")
+    bs = mapping(sections[0]["block_states"], "NBT block states shape"); palette = bs["palette"]
+    need(type(palette) is list and 1 <= len(palette) <= 4096, "palette shape/size")
     index = 0
     if len(palette) > 1:
         bits = max(4, (len(palette)-1).bit_length()); per = 64 // bits
-        words = bs.get("data", []); need(len(words) == math.ceil(4096/per), "packed state length")
+        words = bs.get("data", []); need(type(words) is list and len(words) == math.ceil(4096/per), "packed state length")
         offset = (y & 15) * 256 + (z & 15) * 16 + (x & 15)
         index = ((words[offset // per] & ((1 << 64)-1)) >> ((offset % per)*bits)) & ((1 << bits)-1)
     need(index < len(palette), "palette index")
-    entry = palette[index]
+    entry = mapping(palette[index], "palette entry shape")
     return state({"name":entry["Name"], "properties":entry.get("Properties", {})})
 
 def check_world_metadata(world):
@@ -204,7 +234,7 @@ def check(receipt, approved_manifest_sha256):
     need(receipt.is_absolute() and receipt.resolve() == receipt, "noncanonical receipt")
     manifest_path = receipt / "manifest.json"
     need(sha(manifest_path) == approved_manifest_sha256, "manifest not ROOT-approved hash")
-    m = load(manifest_path, 65536)
+    m = mapping(load(manifest_path, 65536), "manifest object")
     need(set(m) == set(FIXED) | {"attempt", "world", "shipping_jar"}, "manifest keys")
     for k, v in FIXED.items(): need(type(m[k]) is type(v) and m[k] == v, "manifest fixed field " + k)
     attempt = str(uuid.UUID(m["attempt"])); need(attempt == m["attempt"], "noncanonical UUID")
@@ -214,7 +244,8 @@ def check(receipt, approved_manifest_sha256):
         marker = directory / ".natural-owner"
         need(not marker.is_symlink() and marker.read_text() == attempt + "\n", "ownership marker")
     need(sha(jar) == SHIPPING, "shipping JAR drift")
-    raw, root = load(receipt / "observer-raw.json"), load(receipt / "root-final.json", 16*1024*1024)
+    raw = mapping(load(receipt / "observer-raw.json"), "observer summary object")
+    root = mapping(load(receipt / "root-final.json", 16*1024*1024), "ROOT summary object")
     need(root["schema"] == "bsf-natural-root-final-v1", "root schema")
     for o in (raw, root):
         need(o["attempt"] == attempt and o["manifest_sha256"] == approved_manifest_sha256, "summary identity")
@@ -225,8 +256,11 @@ def check(receipt, approved_manifest_sha256):
     need(type(root["hard_memory_bytes"]) is int and 0 < root["hard_memory_bytes"] <= 2147483648, "hard memory limit")
     need(type(root["wall_seconds"]) in (int, float) and math.isfinite(root["wall_seconds"]) and 0 <= root["wall_seconds"] <= 600, "wall budget")
     need(0 <= integer(root["native_ticks"]) <= 12000, "tick budget")
-    need(root["input_pre"] and root["input_pre"] == root["input_post"], "input hash drift")
-    for p, digest in root["input_pre"].items():
+    before_inputs = mapping(root["input_pre"], "input_pre hash mapping")
+    after_inputs = mapping(root["input_post"], "input_post hash mapping")
+    need(before_inputs and before_inputs == after_inputs, "input hash drift")
+    mca_hashes = mapping(root["mca_sha256"], "MCA hash mapping")
+    for p, digest in before_inputs.items():
         path = Path(p); need(path.is_absolute() and path.resolve() == path and sha(path) == digest, "input bytes changed")
     need(raw["qualification"] == "RAW_OBSERVER_ONLY_NOT_NATIVE_ACCEPTANCE" and raw["invalid"] == "", "raw observer invalid")
     for k in ("dropped", "queued", "open_calls", "pending", "held"): need(type(raw[k]) is int and raw[k] == 0, "unclosed/dropped observer state")
@@ -240,31 +274,34 @@ def check(receipt, approved_manifest_sha256):
             if not line: break
             need(len(line) <= FIXED["max_event_bytes"] and line.endswith(b"\n"), "event size/truncation")
             byte_count += len(line); need(len(events) < FIXED["max_events"], "event cap")
-            e = strict_json(line.decode()); events.append(e)
+            e = mapping(strict_json(line.decode()), "event object"); events.append(e)
     need(len(events) == integer(raw["events"]) and byte_count == integer(raw["bytes"]), "event accounting")
-    statuses, fulls, held, pending, calls, writes, afters, crops = set(), {}, set(), set(), {}, {}, {}, []
-    physical = {}; spawn = None; paired = 0; seen_call = set(); heads = {}; used_writes = set(); returned = {}; committed_positions = set(); crop_positions = set()
+    statuses, fulls, existing, observed, held, pending = set(), {}, set(), set(), set(), set()
+    calls, writes, physical, call_commits, placements = {}, {}, {}, {}, {}
+    crops, crop_positions, seen_call = [], set(), set()
+    spawn = None; paired = 0; active_full = None
     for seq, e in enumerate(events, 1):
         need(integer(e["seq"]) == seq and e["attempt"] == attempt and e["manifest_sha256"] == approved_manifest_sha256, "event sequence/identity")
-        kind = e["kind"]; need(kind in FIELDS and set(e) == COMMON | FIELDS[kind], "event schema " + str(kind))
-        if "call" in e: integer(e["call"]) 
+        kind = e["kind"]; need(type(kind) is str and kind in FIELDS and set(e) == COMMON | FIELDS[kind], "event schema " + str(kind))
+        if "call" in e: integer(e["call"])
+        if kind != "full_crop": active_full = None
         if kind == "arm":
             need(seq == 1 and e["shipping_sha256"] == SHIPPING and type(e["code_source"]) is str, "arm/runtime code source")
-            source = unquote(e["code_source"]); location = str(jar)
-            need(source == "file:" + location or ":" + location + "#" in source or ":" + location + "!" in source, "runtime JAR code-source boundary")
+            need(backing_jar(e["code_source"]) == str(jar), "runtime JAR code-source boundary")
         else: need(events and events[0]["kind"] == "arm", "missing arm")
         if kind == "status":
             c = chunk(e); need(e["dimension"] == "minecraft:overworld" and e["path"] in ("schedule", "generate"), "status dimension/path")
             need(type(e["status"]) is str and e["status"] in STATUSES, "status ID")
-            statuses.add(c)
+            statuses.add(c); observed.add(c)
         elif kind == "measurement_begin":
             need(spawn is None and not held, "repeat/late measurement begin")
             spawn = chunk(e)
             need(not (spawn[0]+31 >= 104 and spawn[0]-32 <= 167 and spawn[1]+31 >= 104 and spawn[1]-32 <= 167), "overlapping reservations")
             need(integer(e["startup_full"]) == len(fulls) and integer(e["startup_status"]) == len(statuses), "startup counters")
-            need(all(startup(c, spawn) for c in statuses) and all(startup(c, spawn) and not destination(c) for c in fulls), "startup outside/freshness")
+            need(all(startup(c, spawn) for c in statuses | existing)
+                 and all(startup(c, spawn) and not destination(c) for c in fulls), "startup outside/freshness")
         elif kind == "request":
-            c = chunk(e); need(spawn is not None and destination(c) and c not in held and c not in fulls, "request admission")
+            c = chunk(e); need(spawn is not None and destination(c) and c not in held and c not in fulls and c not in existing, "request admission")
             held.add(c); pending.add(c)
             need(len(pending) <= 4 and len(held) <= 64 and integer(e["pending"]) == len(pending) and integer(e["held"]) == len(held), "request counters")
         elif kind == "release":
@@ -273,15 +310,21 @@ def check(receipt, approved_manifest_sha256):
         elif kind in ("full", "load_existing"):
             c = chunk(e); need(e["dimension"] == "minecraft:overworld" and e["status"] == "minecraft:full", "load dimension/status")
             need(integer(e["game_time"]) >= 0 and boolean(e["new"]) is (kind == "full"), "load freshness")
-            if kind == "full":
-                need(c not in fulls, "duplicate first FULL"); fulls[c] = e; statuses.add(c)
+            observed.add(c)
+            if kind == "load_existing":
+                need(c not in pending or c in fulls, "existing chunk cannot satisfy pending freshness")
+                existing.add(c)
+            else:
+                need(c not in fulls and c not in existing, "first FULL already observed"); fulls[c] = e; statuses.add(c)
                 measured = spawn is not None and destination(c)
                 need(e["phase"] == ("remote" if measured else "startup"), "FULL phase")
-                if measured: need(c in pending, "unrequested remote FULL")
+                if measured:
+                    need(c in pending, "unrequested remote FULL")
+                    active_full = (c, seq)
                 elif spawn is not None: need(startup(c, spawn), "unexpected FULL")
         elif kind == "wild_head":
             call = integer(e["call"]); need(call > 0 and call not in seen_call and integer(e["identity_matches"]) == 1, "call identity")
-            seen_call.add(call); calls[call] = e; heads[call] = e; position(e["origin"])
+            seen_call.add(call); calls[call] = e; position(mapping(e["origin"], "worldgen origin object"))
             need(type(e["configured"]) is str and boolean(e["qualifying"]) == (spawn is not None and core(chunk(e)) and e["configured"] == MUSTARD), "qualification scope")
         elif kind == "physical_return":
             need(e["call"] in calls and type(e["plant"]) is str, "physical scope"); position(e); boolean(e["result"]); physical[e["call"]] = e
@@ -289,35 +332,48 @@ def check(receipt, approved_manifest_sha256):
             need(e["call"] in calls and integer(e["flags"]) == 2 and integer(e["depth"]) == 512, "write scope/flags/depth")
             position(e); state(e["state"]); boolean(e["result"]); boolean(e["post_matches"])
             need(e["result"] or not e["post_matches"], "false write matches")
-            writes[seq] = e
+            writes[e["call"]] = e
         elif kind == "wild_after":
-            call = e["call"]; w = writes.get(integer(e["write_seq"])); p = physical.get(call)
-            need(call in calls and w is not None and w["call"] == call and p is not None and p["result"] is True and p["seq"] < w["seq"], "AFTER missing native pair")
-            need(position(e) == position(w) == position(p) and state(e["state"]) == w["state"], "AFTER pair mismatch")
+            call = e["call"]; w = writes.pop(call, None); p = physical.pop(call, None)
+            need(call in calls and w is not None and w["seq"] == integer(e["write_seq"])
+                 and p is not None and p["result"] is True and p["seq"] < w["seq"], "AFTER missing current native pair")
+            pos = position(e)
+            need(pos == position(w) == position(p) and state(e["state"]) == w["state"], "AFTER pair mismatch")
             need(0 <= integer(e["attempt_index"]) < 12 and boolean(e["committed"]) == (w["result"] and w["post_matches"]), "AFTER attempt/commit")
-            need(e["write_seq"] not in used_writes, "write reused")
-            used_writes.add(e["write_seq"]); afters[seq] = e
-            if e["committed"] and heads[call]["qualifying"] and destination((e["x"] >> 4,e["z"] >> 4)):
-                need(position(e) not in committed_positions, "ambiguous committed position")
-                committed_positions.add(position(e))
+            if calls[call]["qualifying"] and e["state"]["name"] == CROP["name"]:
+                need(p["plant"] == "mustard", "wrong physical plant for mustard")
+                if e["committed"] and destination((pos[0] >> 4, pos[2] >> 4)):
+                    commits = call_commits.setdefault(call, {})
+                    need(pos not in commits, "ambiguous committed position in call")
+                    commits[pos] = e
         elif kind == "wild_return":
-            need(e["call"] in calls, "return without head"); returned[e["call"]] = boolean(e["result"]); calls.pop(e["call"]) 
+            call = e["call"]; need(call in calls, "return without head"); calls.pop(call)
+            writes.pop(call, None); physical.pop(call, None)
+            commits = call_commits.pop(call, {})
+            if boolean(e["result"]):
+                for pos, placed in commits.items():
+                    need(pos not in placements, "ambiguous committed position")
+                    placements[pos] = (placed, seq)
         elif kind == "full_crop":
-            p = position(e); c = (p[0] >> 4, p[2] >> 4)
-            need(p not in crop_positions, "duplicate first-FULL crop"); crop_positions.add(p)
-            f = fulls.get(c); a = afters.get(integer(e["after_seq"])); state(e["state"]); state(e["soil"])
-            need(f is not None and e["full_seq"] == f["seq"] and f["phase"] == "remote", "crop not first remote FULL")
-            boolean(e["paired"])
+            pos = position(e); c = (pos[0] >> 4, pos[2] >> 4)
+            need(pos not in crop_positions, "duplicate first-FULL crop"); crop_positions.add(pos)
+            full_seq = integer(e["full_seq"]); after_seq = integer(e["after_seq"])
+            need(active_full == (c, full_seq), "crop outside contiguous first remote FULL scan")
+            state(e["state"]); state(e["soil"])
+            need(e["state"]["name"] == CROP["name"], "FULL crop is not mustard")
+            observation = placements.get(pos)
+            if observation is None:
+                need(e["call"] == after_seq == 0 and not boolean(e["paired"]), "unattributed crop identity")
+            else:
+                a, returned = observation
+                need(a["seq"] < returned < full_seq and e["call"] == a["call"] and after_seq == a["seq"], "crop native chronology/identity")
+                need(boolean(e["paired"]) == (a["state"] == e["state"]), "crop pairing differs from observed state")
             if e["paired"]:
-                need(a is not None and returned.get(a["call"]) is True and a["call"] == e["call"] and a["committed"] is True and position(a) == p and a["state"] == e["state"] == CROP, "crop native pair")
-                head = heads[a["call"]]
-                need(head["qualifying"] is True and head["configured"] == MUSTARD, "crop configured provenance")
-                need(e["soil"]["name"] != "minecraft:air", "crop air soil")
+                need(e["state"] == CROP and e["soil"]["name"] != "minecraft:air", "crop state/soil")
                 crops.append(e); paired += 1
-            else: need(e["call"] == 0 or a is not None, "unpaired crop identity")
-        need(len(statuses) <= 8192 and len(fulls) <= 1280, "global footprint cap")
-        if spawn is None: need(len(statuses) <= 4096 and len(fulls) <= 1024, "startup cap")
-        elif kind in ("status", "full"):
+        need(len(observed) <= 8192 and len(fulls) <= 1280, "global footprint cap")
+        if spawn is None: need(len(observed) <= 4096 and len(fulls) <= 1024, "startup cap")
+        elif kind in ("status", "full", "load_existing"):
             c = chunk(e)
             need(startup(c, spawn) or remote(c), "status outside reservations")
             # Disjoint fixed64x64 squares imply each unique-position partition <=4096.
@@ -329,16 +385,33 @@ def check(receipt, approved_manifest_sha256):
     need(any(e["kind"] == "status" and e["path"] == "generate" for e in events), "no actual native generation trace")
     metadata = check_world_metadata(world)
     need(root["level_dat_sha256"] == sha(metadata), "metadata hash")
-    matched = []
-    for crop in crops:
-        p = position(crop); path, nbt = anvil(world, p)
-        need(root["mca_sha256"].get(str(path)) == sha(path), "closed MCA hash")
-        if block_at(nbt, p) == crop["state"] and block_at(nbt, (p[0], p[1]-1, p[2])) == crop["soil"]:
-            matched.append({"position":p, "call":crop["call"], "full_seq":crop["full_seq"], "mca":str(path)})
+    matched = saved_matches(world, crops, mca_hashes)
     return {"outcome":"CHAIN_CONSISTENT_REQUIRES_ROOT_REVIEW" if matched else "INCONCLUSIVE",
             "native_qualification":"NOT_GRANTED_BY_THIS_CHECKER", "attempt":attempt,
             "status_positions":len(statuses), "new_full":len(fulls), "matched":matched,
             "scope":"ONE_SHOT_MUSTARD_ONLY_NOT_ALL_NINE"}
+
+def saved_matches(world, crops, mca_hashes):
+    chunks = {}
+    for crop in crops:
+        p = position(crop)
+        chunks.setdefault((p[0] >> 4, p[2] >> 4), []).append(crop)
+    regions = set()
+    matched = []
+    for (cx, cz), chunk_crops in chunks.items():
+        path = region_path(world, cx, cz)
+        if path not in regions:
+            need(path.resolve() == path and path.stat().st_size <= 256 * 1024 * 1024, "MCA path/size")
+            need(mca_hashes.get(str(path)) == sha(path), "closed MCA hash")
+            regions.add(path)
+        _, nbt = anvil(world, position(chunk_crops[0]))
+        for crop in chunk_crops:
+            p = position(crop)
+            if block_at(nbt, p) == crop["state"] and block_at(nbt, (p[0], p[1]-1, p[2])) == crop["soil"]:
+                matched.append({"position":p, "call":crop["call"], "full_seq":crop["full_seq"], "mca":str(path)})
+        del nbt
+    return matched
+
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
@@ -346,7 +419,7 @@ def main():
     a = p.parse_args()
     try:
         result = check(a.receipt, a.manifest_sha256)
-    except (Invalid, OSError, KeyError, TypeError, ValueError, StopIteration, OverflowError, struct.error) as e:
+    except (OSError, KeyError, TypeError, ValueError, StopIteration, OverflowError, RecursionError, struct.error, zlib.error) as e:
         print(json.dumps({"outcome":"INVALID", "reason":str(e), "native_qualification":"NOT_GRANTED"})); return 1
     print(json.dumps(result, indent=2)); return 0 if result["matched"] else 2
 

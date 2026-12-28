@@ -43,13 +43,6 @@ public final class CultivationSeasonMatrixGameTests {
             int y=Math.max(origin.getY(),sereneseasons.init.ModConfig.fertility.undergroundFertilityLevel+8);
             check(h,y+16<l.getMaxBuildHeight(),"SS ecology matrix exceeds native build height");
             var p=plotAt(h,new BlockPos(origin.getX(),y,origin.getZ()),kind,0);
-            if(kind==PlantKind.BLACK_PEPPER) {
-                // Keep real source hydration but close its east exit into the live lower vine.
-                // Bare source water destroyed that non-colliding stem in retained fourth81 RED.
-                l.setBlock(p.west().below(),Blocks.STONE_STAIRS.defaultBlockState()
-                    .setValue(StairBlock.FACING,Direction.EAST).setValue(StairBlock.HALF,Half.BOTTOM)
-                    .setValue(StairBlock.SHAPE,StairsShape.STRAIGHT).setValue(StairBlock.WATERLOGGED,true),3);
-            }
             l.setBlock(p.above(3),Blocks.STONE.defaultBlockState(),3);
             // Explicitly enqueue native relighting after assembling this temporary
             // enclosed plot; the GameTest world can retain stale chunk lighting

@@ -22,6 +22,7 @@
   "sauce_name.spices_and_seasoning.sichuan_chilli_sauce": "Sichuan Chilli Sauce",
   "container.spices_and_seasoning.kettle": "Sauce Kettle",
   "gui.spices_and_seasoning.stir": "Stir",
+  "gui.spices_and_seasoning.stir_busy": "Busy",
   "tooltip.spices_and_seasoning.kettle_water": "Water: %s / 1000 mB",
   "tooltip.spices_and_seasoning.kettle_stir": "Hold Stir: %s / 20 ticks",
   "tooltip.spices_and_seasoning.kettle_state.0": "Add six or fewer spices, four empty bottles and 1000 mB plain water",

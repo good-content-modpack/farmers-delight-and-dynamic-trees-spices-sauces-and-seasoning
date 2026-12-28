@@ -41,6 +41,7 @@ public final class KettleBlockEntity extends BlockEntity implements MenuProvider
     };
     private ReservedSauceBatch batch;
     private CompoundTag corrupt;
+    private boolean recoveryDropped;
     private int stirTicks;
     private long lastHeartbeat = Long.MIN_VALUE;
     private int actor = -1;
@@ -118,17 +119,23 @@ public final class KettleBlockEntity extends BlockEntity implements MenuProvider
         for (int i = 0; i < 7; i++) if (!ItemStack.matches(hold.inputs().get(i), inventory.getStackInSlot(i))) return false;
         return true;
     }
+    int stirOwnership(Player viewer) {
+        return actor == -1 ? KettleStirInput.FREE : holdingPlayer == viewer ? KettleStirInput.OWNED : KettleStirInput.BUSY;
+    }
     /** Press/heartbeat/release never advances progress; only actual server ticks can complete the hold. */
     public void stir(Player player, int action) {
         if (level == null || level.isClientSide || !(player.containerMenu instanceof KettleMenu menu)
                 || menu.kettle() != this || !menu.stillValid(player) || player.isSpectator()) return;
         if (action == 2) {
-            if (actor == player.getId()) clearHold();
+            if (holdingPlayer == player) clearHold();
             return;
         }
-        if ((actor != -1 && actor != player.getId()) || action < 0 || action > 1) return;
+        if ((actor != -1 && holdingPlayer != player) || action < 0 || action > 1 || actor == -1 && action != 0) return;
         var recipe = preview();
-        if (!canStart(recipe) || (actor != -1 && !matchesHold(recipe))) { clearHold(); return; }
+        if (!canStart(recipe) || (actor != -1 && !matchesHold(recipe))) {
+            if (actor != -1) clearHold();
+            return;
+        }
         if (action == 0 && actor == -1) {
             actor = player.getId(); holdingPlayer = player; stirTicks = 0; hold = hold(recipe);
         } else if (actor != player.getId()) return;
@@ -202,12 +209,13 @@ public final class KettleBlockEntity extends BlockEntity implements MenuProvider
             // Only the opaque remainder travels with the recovery block; live assets were just refunded.
             ItemStack recovery = new ItemStack(KettleContent.KETTLE_ITEM.get());
             recovery.getOrCreateTagElement("BlockEntityTag").put("Corrupt", corrupt.copy());
-            drops.add(recovery); corrupt = null;
+            drops.add(recovery); recoveryDropped = true; corrupt = null;
         }
         return drops;
     }
     public ReservedSauceBatch batch() { return batch; }
     public boolean invalidState() { return corrupt != null; }
+    boolean hasRecoveryDrop() { return invalidState() || recoveryDropped; }
     @Override protected void saveAdditional(CompoundTag tag) {
         super.saveAdditional(tag);
         tag.put("Inventory", inventory.serializeNBT()); tag.put("Water", water.writeToNBT(new CompoundTag()));
@@ -217,6 +225,7 @@ public final class KettleBlockEntity extends BlockEntity implements MenuProvider
     @Override public void load(CompoundTag tag) {
         super.load(tag);
         corrupt = MachineSavedInputs.opaque(tag.get("Corrupt"));
+        recoveryDropped = false;
         if (!inventory.loadSaved(tag.get("Inventory"), (slot, stack) -> slot == 7
                 ? SauceBottleItem.read(stack).filter(value -> value.remainingDoses() == 5).isPresent()
                 : inventory.isItemValid(slot, stack)))

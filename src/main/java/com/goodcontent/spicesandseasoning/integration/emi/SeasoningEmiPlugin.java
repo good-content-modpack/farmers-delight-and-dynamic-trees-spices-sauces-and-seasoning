@@ -69,7 +69,7 @@ public final class SeasoningEmiPlugin implements EmiPlugin {
                     if (result.isEmpty() || remainder.isEmpty()) continue;
                     registry.addRecipe(new SeasoningDisplay(seasoning,
                             id("/seasoning/" + profile.id() + "/" + foodId.getNamespace() + "/" + foodId.getPath() + "/" + doses),
-                            EmiStack.of(food), EmiStack.of(bottle), EmiStack.of(result), EmiStack.of(remainder), create));
+                            EmiStack.of(food), EmiStack.of(bottle).setRemainder(EmiStack.of(remainder)), EmiStack.of(result), create));
                 }
             }
         }
@@ -137,11 +137,11 @@ public final class SeasoningEmiPlugin implements EmiPlugin {
         }
     }
     private record SeasoningDisplay(EmiRecipeCategory category, ResourceLocation id, EmiStack food,
-                                    EmiStack sauce, EmiStack output, EmiStack remainder, boolean create) implements EmiRecipe {
+                                    EmiStack sauce, EmiStack output, boolean create) implements EmiRecipe {
         @Override public EmiRecipeCategory getCategory() { return category; }
         @Override public ResourceLocation getId() { return id; }
         @Override public List<EmiIngredient> getInputs() { return List.of(food, sauce); }
-        @Override public List<EmiStack> getOutputs() { return List.of(output, remainder); }
+        @Override public List<EmiStack> getOutputs() { return List.of(output); }
         @Override public boolean supportsRecipeTree() { return false; }
         @Override public int getDisplayWidth() { return 176; }
         @Override public int getDisplayHeight() { return 100; }
@@ -149,7 +149,7 @@ public final class SeasoningEmiPlugin implements EmiPlugin {
             widgets.addSlot(food, 0, 0); widgets.addSlot(sauce, 24, 0);
             widgets.addFillingArrow(52, 1, 60);
             widgets.addSlot(output, 90, 0).recipeContext(this);
-            widgets.addSlot(remainder, 116, 0);
+            widgets.addSlot(sauce.getRemainder(), 116, 0);
             widgets.addText(Component.translatable("spices_and_seasoning.emi.bottle_dose"), 0, 28, 0x404040, false);
             widgets.addText(Component.translatable("spices_and_seasoning.emi.capacity"), 0, 42, 0x404040, false);
             widgets.addText(Component.translatable("spices_and_seasoning.emi.grid"), 0, 56, 0x404040, false);

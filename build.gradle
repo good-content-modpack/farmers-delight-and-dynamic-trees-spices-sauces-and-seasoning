@@ -56,7 +56,7 @@ minecraft {
         gameTestServer {
             def selectedFixtureRun = omitCreateRuntime ? noCreateRun : nativeRun
             workingDirectory selectedFixtureRun.get().asFile
-            jvmArgs '-Xmx2G', '-XX:ActiveProcessorCount=2', '-Djava.io.tmpdir=/home/dev/.tmp'
+            jvmArgs '-Xmx2G', '-XX:ActiveProcessorCount=2'
             property 'forge.enabledGameTestNamespaces', 'spices_and_seasoning'
             property 'forge.enableGameTest', 'true'
             property 'forge.gameTestServer', 'true'
@@ -66,7 +66,7 @@ minecraft {
         sauceClient {
             parent minecraft.runs.client
             workingDirectory isolatedClientRun.get().asFile
-            jvmArgs '-Xmx2G', '-XX:ActiveProcessorCount=2', '-Djava.io.tmpdir=/home/dev/.tmp'
+            jvmArgs '-Xmx2G', '-XX:ActiveProcessorCount=2'
         }
     }
 }
@@ -80,13 +80,32 @@ def kaleidoscopeInput = file(kaleidoscopePath)
 if (!kaleidoscopeInput.isFile()) throw new GradleException("Missing pinned KC jar: ${kaleidoscopeInput}")
 def kaleidoscopeBytes = kaleidoscopeInput.bytes
 def kaleidoscopeHash = java.security.MessageDigest.getInstance('SHA-256').digest(kaleidoscopeBytes).encodeHex().toString()
+def kaleidoscopePin = file('docs/kaleidoscope-cookery-1.7.0.sha256').getText('UTF-8').trim()
+if (!(kaleidoscopePin ==~ /[0-9a-f]{64}/) || kaleidoscopeHash != kaleidoscopePin)
+    throw new GradleException('Selected KC jar is not the approved 1.7.0 artifact (SHA-256 mismatch)')
 def kaleidoscopeDirectory = file(".gradle/kc-provider/${kaleidoscopeHash}")
 def kaleidoscopeSnapshot = new File(kaleidoscopeDirectory, "kaleidoscope-cookery-${kaleidoscopeHash}.jar")
-if (!kaleidoscopeSnapshot.isFile()) {
-    kaleidoscopeDirectory.mkdirs()
-    java.nio.file.Files.write(kaleidoscopeSnapshot.toPath(), kaleidoscopeBytes)
-} else if (!java.util.Arrays.equals(kaleidoscopeSnapshot.bytes, kaleidoscopeBytes))
-    throw new GradleException("Corrupted immutable KC snapshot: ${kaleidoscopeSnapshot}")
+def publishKaleidoscopeSnapshot = { File snapshot, byte[] bytes ->
+    def path = snapshot.toPath()
+    def noFollow = java.nio.file.LinkOption.NOFOLLOW_LINKS
+    if (snapshot.absoluteFile != snapshot.canonicalFile)
+        throw new GradleException("Redirected immutable KC snapshot: ${snapshot}")
+    if (java.nio.file.Files.notExists(path, noFollow)) {
+        def attributes = new java.nio.file.attribute.FileAttribute[0]
+        java.nio.file.Files.createDirectories(path.parent, attributes)
+        def staging = java.nio.file.Files.createTempFile(path.parent, '.kc-staging-', '.jar', attributes)
+        try {
+            java.nio.file.Files.write(staging, bytes, java.nio.file.StandardOpenOption.TRUNCATE_EXISTING,
+                    java.nio.file.StandardOpenOption.WRITE)
+            // Publish only complete bytes without replacing a concurrent first writer.
+            try { java.nio.file.Files.createLink(path, staging) }
+            catch (java.nio.file.FileAlreadyExistsException concurrentWriter) { /* validate the winner below */ }
+        } finally { java.nio.file.Files.deleteIfExists(staging) }
+    }
+    if (!java.nio.file.Files.isRegularFile(path, noFollow) || !java.util.Arrays.equals(snapshot.bytes, bytes))
+        throw new GradleException("Corrupted immutable KC snapshot: ${snapshot}")
+}
+publishKaleidoscopeSnapshot(kaleidoscopeSnapshot, kaleidoscopeBytes)
 def kaleidoscopeDependency = "goodcontent.kc.local:kaleidoscope-cookery:${kaleidoscopeHash}"
 // Compile against source-built optional Physiology API, never bundle its classes.
 // This reviewed manifest binds source and API bytes together; a provider rebuild
@@ -94,17 +113,61 @@ def kaleidoscopeDependency = "goodcontent.kc.local:kaleidoscope-cookery:${kaleid
 def physiologyRoot = file('../diet-nutrition-and-metabolism')
 def physiologyManifest = file('docs/physiology-source-api-manifest.sha256')
 def hashBytes = { bytes -> java.security.MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString() }
-if (!physiologyManifest.isFile() || hashBytes(physiologyManifest.bytes) != '2a62ebd9cccecdc2840e8548468ec3cbc1171c54238bd4ae3331bd7b53e23040')
-    throw new GradleException('Missing/unreviewed source-built Physiology API manifest')
-physiologyManifest.eachLine { line ->
+def physiologyPin = '2a62ebd9cccecdc2840e8548468ec3cbc1171c54238bd4ae3331bd7b53e23040'
+if (!physiologyManifest.isFile()) throw new GradleException('Missing source-built Physiology API manifest')
+def manifestBytes = physiologyManifest.bytes
+if (hashBytes(manifestBytes) != physiologyPin) throw new GradleException('Unreviewed source-built Physiology API manifest')
+def reviewedClasses = [:]
+def compiledRoot = 'build/classes/java/main/'
+new String(manifestBytes, java.nio.charset.StandardCharsets.UTF_8).eachLine { line ->
     if (line && !line.startsWith('#')) {
         def parts = line.trim().split(/\s+/, 2)
         def input = new File(physiologyRoot, parts[1])
-        if (!input.isFile() || hashBytes(input.bytes) != parts[0])
-            throw new GradleException("Source-built Physiology API changed without review: ${input}")
+        if (!input.isFile()) throw new GradleException("Missing reviewed Physiology API input: ${input}")
+        def bytes = input.bytes
+        if (hashBytes(bytes) != parts[0]) throw new GradleException("Source-built Physiology API changed without review: ${input}")
+        if (parts[1].startsWith(compiledRoot) && parts[1].endsWith('.class'))
+            reviewedClasses[parts[1].substring(compiledRoot.length())] = bytes
     }
 }
-def physiologyClasses = file('../diet-nutrition-and-metabolism/build/classes/java/main')
+if (reviewedClasses.isEmpty()) throw new GradleException('No reviewed Physiology classes')
+// The compiler sees only bytes in the verified manifest, never sibling build outputs.
+// Write the checked buffers themselves, not a second read of the mutable provider paths.
+def physiologyClasses = layout.buildDirectory.dir("compile-sdk/physiology/${physiologyPin}")
+def preparePhysiologyCompileSdk = tasks.register('preparePhysiologyCompileSdk') {
+    // Validate every time and materialize after clean, rather than during configuration.
+    doLast {
+        def sdk = physiologyClasses.get().asFile.toPath()
+        def noFollow = java.nio.file.LinkOption.NOFOLLOW_LINKS
+        for (def parent = sdk.parent; parent != null; parent = parent.parent) {
+            if (java.nio.file.Files.isSymbolicLink(parent)) throw new GradleException("Linked Physiology SDK directory: ${parent}")
+        }
+        if (java.nio.file.Files.notExists(sdk, noFollow)) {
+            java.nio.file.Files.createDirectories(sdk.parent)
+            def work = java.nio.file.Files.createTempDirectory(sdk.parent, '.physiology-')
+            reviewedClasses.each { relative, bytes ->
+                def output = work.resolve(relative)
+                java.nio.file.Files.createDirectories(output.parent)
+                java.nio.file.Files.write(output, bytes, java.nio.file.StandardOpenOption.CREATE_NEW, java.nio.file.StandardOpenOption.WRITE)
+            }
+            java.nio.file.Files.move(work, sdk, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+        }
+        if (!java.nio.file.Files.isDirectory(sdk, noFollow)) throw new GradleException('Invalid Physiology compile SDK snapshot')
+        def observed = [] as Set
+        java.nio.file.Files.walk(sdk).withCloseable { files ->
+            files.forEach { path ->
+                if (java.nio.file.Files.isSymbolicLink(path)) throw new GradleException("Linked Physiology SDK entry: ${path}")
+                if (java.nio.file.Files.isDirectory(path, noFollow)) return
+                def relative = sdk.relativize(path).toString().replace(File.separator, '/')
+                if (!java.nio.file.Files.isRegularFile(path, noFollow) || !reviewedClasses.containsKey(relative)
+                        || !java.util.Arrays.equals(java.nio.file.Files.readAllBytes(path), reviewedClasses[relative]))
+                    throw new GradleException("Unreviewed Physiology SDK entry: ${relative}")
+                observed.add(relative)
+            }
+        }
+        if (observed != reviewedClasses.keySet()) throw new GradleException('Incomplete Physiology compile SDK snapshot')
+    }
+}
 
 repositories {
     flatDir { dirs kaleidoscopeDirectory; content { includeGroup('goodcontent.kc.local') } }
@@ -119,7 +182,7 @@ repositories {
 dependencies {
     minecraft 'net.minecraftforge:forge:1.20.1-47.4.22'
     compileOnly fg.deobf(kaleidoscopeDependency)
-    compileOnly files(physiologyClasses)
+    compileOnly files(physiologyClasses).builtBy(preparePhysiologyCompileSdk)
     compileOnly fg.deobf('curse.maven:emi-580555:8081375')
     // Disposable production-client EMI inspection only; never a required or bundled Sauce dependency.
     if (providers.gradleProperty('includeEmiRuntime').orElse('false').get().toBoolean())
@@ -189,15 +252,20 @@ processResources {
     filesMatching('META-INF/mods.toml') { expand 'version': project.version }
 }
 
+def claimNativeFixture = { File directory ->
+    if (!providers.gradleProperty('acceptFixtureEula').map { it == 'true' }.getOrElse(false))
+        throw new GradleException('Explicit scoped disposable fixture EULA acceptance required')
+    if (directory.absoluteFile != directory.canonicalFile)
+        throw new GradleException('Refusing redirected fixture attempt directory')
+    def attributes = new java.nio.file.attribute.FileAttribute[0]
+    java.nio.file.Files.createDirectories(directory.toPath().parent, attributes)
+    java.nio.file.Files.createDirectory(directory.toPath(), attributes)
+}
 tasks.register('prepareNativeFixture') {
     dependsOn tasks.named(omitCreateRuntime ? 'noCreateFixtureClasses' : 'nativeFixtureClasses')
     doLast {
         def directory = (omitCreateRuntime ? noCreateRun : nativeRun).get().asFile
-        if (directory.exists()) throw new GradleException("Native attempt already exists: ${directory}")
-        directory.mkdirs()
-        // EULA acceptance is supplied explicitly for new owned disposable fixtures only.
-        if (!providers.gradleProperty('acceptFixtureEula').map { it == 'true' }.getOrElse(false))
-            throw new GradleException('Use -PacceptFixtureEula=true only with user acceptance')
+        claimNativeFixture(directory)
         new File(directory, 'eula.txt').text = 'eula=true\n'
         new File(directory, 'server.properties').text = 'online-mode=false\nserver-ip=127.0.0.1\nserver-port=0\nmax-tick-time=60000\n'
         copy { from 'src/nativeFixture/resources/gameteststructures'; into new File(directory, 'gameteststructures') }
@@ -216,8 +284,8 @@ tasks.register('prepareLifecycleFixture') {
         if (directory.canonicalFile != directory) throw new GradleException('Refusing redirected lifecycle attempt directory')
         def receipts = new File(directory,'receipts')
         if (lifecyclePhase == 'prepare') {
-            if (directory.exists()) throw new GradleException("Lifecycle attempt already exists: ${directory}")
-            directory.mkdirs(); receipts.mkdirs()
+            claimNativeFixture(directory)
+            java.nio.file.Files.createDirectory(receipts.toPath(), new java.nio.file.attribute.FileAttribute[0])
             new File(directory,'eula.txt').text = 'eula=true\n'
             new File(directory,'server.properties').text = 'level-name=world\nonline-mode=false\nserver-ip=127.0.0.1\nserver-port=0\n'
         } else if (!new File(receipts,'prepare.raw.json').isFile() || !new File(directory,'world').isDirectory())

@@ -12,6 +12,8 @@ public final class TreeInformation {
         if (id == null || !id.getNamespace().equals(TreeContent.MOD_ID)) return;
         if (id.getPath().equals("cinnamon_seed") || id.getPath().equals("clove_seed")) {
             event.getToolTip().add(Component.translatable("tooltip.spices_and_seasoning.tree.requirements"));
+            if (net.minecraftforge.fml.ModList.get().isLoaded("sereneseasons"))
+                event.getToolTip().add(Component.translatable("tooltip.spices_and_seasoning.tree.seasons"));
             event.getToolTip().add(Component.translatable("tooltip.spices_and_seasoning.tree." + (id.getPath().startsWith("cinnamon") ? "cinnamon" : "clove")));
         }
     }

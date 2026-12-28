@@ -13,6 +13,10 @@ public final class ServingContext {
     public static ItemStack currentOr(ItemStack original) {
         Serving current=CURRENT.get(); return current==null ? original : current.stack;
     }
+    public static ItemStack currentOrGet(java.util.function.Supplier<ItemStack> fallback) {
+        Serving current = CURRENT.get();
+        return current == null ? fallback.get() : current.stack;
+    }
     public static double intrinsicFraction(ItemStack stack) {
         Serving current=CURRENT.get();
         return current!=null && ItemStack.isSameItemSameTags(current.stack,stack) ? current.intrinsicFraction : 1;

@@ -20,7 +20,7 @@ public final class SpiceRuntime {
             new ResourceLocation("spices_and_seasoning", "spice_consumption"));
     private static boolean registered;
     private static boolean completionOwnersFrozen;
-    private static final ThreadLocal<Player> PAYING = new ThreadLocal<>();
+    private static volatile java.util.List<java.util.function.Predicate<ItemStack>> completionOwners = java.util.List.of();
     private static final java.util.Map<ResourceLocation, java.util.function.Predicate<ItemStack>> EXTERNAL_COMPLETIONS =
             new java.util.LinkedHashMap<>();
     private SpiceRuntime() {}
@@ -30,6 +30,8 @@ public final class SpiceRuntime {
         registered = true;
         SpiceRuntimeConfig.register();
         SpiceRuntimeSync.register(bus);
+        bus.addListener(SpiceRuntime::freezeCompletionOwners);
+        MinecraftForge.EVENT_BUS.register(FoodRoomSync.class);
         MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, SpiceRuntime::finished);
     }
 
@@ -41,21 +43,25 @@ public final class SpiceRuntime {
             throw new IllegalArgumentException("Duplicate serving completion owner: " + owner);
     }
 
-    private static void finished(LivingEntityUseItemEvent.Finish event) {
+    private static synchronized void freezeCompletionOwners(net.minecraftforge.fml.event.lifecycle.FMLLoadCompleteEvent event) {
+        completionOwners = java.util.List.copyOf(EXTERNAL_COMPLETIONS.values());
         completionOwnersFrozen = true;
-        if (event.getEntity() instanceof Player player) {
+    }
+
+    private static void finished(LivingEntityUseItemEvent.Finish event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
             // Some native drink items finish their animation but reject payment (e.g. already full).
             // A byte-for-byte unchanged result is not a committed item serving; explicit reusable/placed
             // serving adapters invoke applyCompletedServing only after their own portion transaction.
             if (ItemStack.matches(event.getItem(), event.getResultStack())) return;
-            if (EXTERNAL_COMPLETIONS.values().stream().anyMatch(owner -> owner.test(event.getItem()))) return;
+            if (completionOwners.stream().anyMatch(owner -> owner.test(event.getItem()))) return;
             applyCompletedServing(player, event.getItem());
         }
     }
 
     /** Explicit serving adapters call this once AFTER committing their portion, never on right-click/start. */
     public static void applyCompletedServing(Player player, ItemStack serving) {
-        applyCompletedUnits(player, SpiceApi.resolveUnits(player, serving));
+        if (player instanceof ServerPlayer) applyCompletedUnits(player, SpiceApi.resolveUnits(player, serving));
     }
 
     /** For a committed, paid serving whose canonical dose was captured before item payment (e.g. beverages). */
@@ -67,15 +73,8 @@ public final class SpiceRuntime {
         // In particular do not mark bypasses_deaths_door, and never write health directly.
         DamageSource source = new DamageSource(player.level().registryAccess()
                 .registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(CONSUMPTION));
-        Player previous = PAYING.get();
-        PAYING.set(player);
-        try {
-            player.hurt(source, (float) cost);
-        } finally {
-            if (previous == null) PAYING.remove(); else PAYING.set(previous);
-        }
+        player.hurt(source, (float) cost);
     }
 
     public static boolean isConsumption(DamageSource source) { return source.is(CONSUMPTION); }
-    public static boolean isPaying(net.minecraft.world.entity.LivingEntity entity) { return PAYING.get() == entity; }
 }

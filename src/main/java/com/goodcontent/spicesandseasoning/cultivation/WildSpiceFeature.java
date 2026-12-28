@@ -1,6 +1,7 @@
 package com.goodcontent.spicesandseasoning.cultivation;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.feature.Feature;
@@ -17,11 +18,22 @@ public final class WildSpiceFeature extends Feature<SimpleBlockConfiguration> {
         for(int i=0;i<12;i++) {
             int x=context.origin().getX()+context.random().nextInt(8);
             int z=context.origin().getZ()+context.random().nextInt(8);
-            BlockPos pos=new BlockPos(x,level.getHeight(Heightmap.Types.WORLD_SURFACE_WG,x,z),z);
-            var state=context.config().toPlace().getState(context.random(),pos);
-            if(!level.hasChunkAt(pos) || !level.isEmptyBlock(pos) || !state.canSurvive(level,pos)) continue;
-            if(state.getBlock() instanceof SpicePlantBlock plant && plant.physicalEligible(level,pos)) {
-                level.setBlock(pos,state,2); placed=true;
+            if (!level.hasChunk(x >> 4,z >> 4)) continue;
+            int top=level.getHeight(Heightmap.Types.WORLD_SURFACE_WG,x,z);
+            var state=context.config().toPlace().getState(context.random(),new BlockPos(x,top,z));
+            if (!(state.getBlock() instanceof SpicePlantBlock plant)) continue;
+            int maxDepth=plant.kind.maxLight < 15 ? 12 : 0;
+            int leafCover=0;
+            boolean solidCover=false;
+            for (int depth=0; depth<=maxDepth && top-depth>level.getMinBuildHeight(); depth++) {
+                var pos=new BlockPos(x,top-depth,z);
+                if (level.isOutsideBuildHeight(pos)) continue;
+                var existing=level.getBlockState(pos);
+                if (existing.isAir() && state.canSurvive(level,pos)
+                        && plant.physicalEligible(level,pos,WildSpiceShelter.estimate(leafCover,solidCover))
+                        && level.setBlock(pos,state,2)) { placed=true; break; }
+                if (existing.is(BlockTags.LEAVES)) leafCover++;
+                else if (existing.canOcclude()) solidCover=true;
             }
         }
         return placed;

@@ -6,6 +6,7 @@ import com.goodcontent.spicesandseasoning.kettle.KettleContent;
 import com.goodcontent.spicesandseasoning.runtime.SpiceRuntime;
 import com.goodcontent.spicesandseasoning.sauce.SauceContent;
 import com.goodcontent.spicesandseasoning.seasoning.SeasoningContent;
+import com.goodcontent.spicesandseasoning.seasoning.ServingOwnership;
 import com.goodcontent.spicesandseasoning.tree.TreeContent;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.ModList;
@@ -18,6 +19,8 @@ public final class BetterSpicyFarmers {
     public static final String MOD_ID = "spices_and_seasoning";
 
     public BetterSpicyFarmers() {
+        if (ModList.get().isLoaded(ServingOwnership.KC) && ModList.get().isLoaded(ServingOwnership.LEGACY))
+            throw new IllegalStateException("Remove legacy Better Cooking before enabling Spices with Kaleidoscope Cookery: both own placed servings");
         IEventBus bus = FMLJavaModLoadingContext.get().getModEventBus();
         CultivationContent.register(bus);
         TreeContent.register(bus);
@@ -36,10 +39,8 @@ public final class BetterSpicyFarmers {
     }
 
     private void commonSetup(FMLCommonSetupEvent event) {
-        // Temporary source-cutover guard: the existing Cooking JAR owns these same KC hooks.
-        // Retirement removes Cooking atomically; this guard is removed or replaced by a
-        // visible incompatibility error at the final active-mod gate.
-        if (ModList.get().isLoaded("kaleidoscope_cookery"))
+        if (ServingOwnership.allowsKaleidoscope(ModList.get().isLoaded(ServingOwnership.KC),
+                ModList.get().isLoaded(ServingOwnership.LEGACY)))
             event.enqueueWork(com.goodcontent.spicesandseasoning.seasoning.KaleidoscopePlacedFood::register);
     }
 }

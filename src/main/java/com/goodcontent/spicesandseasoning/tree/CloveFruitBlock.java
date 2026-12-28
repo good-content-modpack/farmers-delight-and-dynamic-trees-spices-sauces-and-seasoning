@@ -63,10 +63,13 @@ public final class CloveFruitBlock extends FruitBlock {
         return result.isEmpty() ? List.of() : List.of(result);
     }
     @Override public boolean isValidBonemealTarget(LevelReader level, BlockPos pos, BlockState state, boolean client) {
-        return getAge(state) < getMaxAge() && level instanceof Level actual && eligible(actual, pos);
+        return super.isValidBonemealTarget(level, pos, state, client) && getAge(state) < getMaxAge()
+                && level instanceof Level actual && eligible(actual, pos);
     }
-    @Override public boolean isBonemealSuccess(Level level, RandomSource random, BlockPos pos, BlockState state) { return eligible(level, pos); }
+    @Override public boolean isBonemealSuccess(Level level, RandomSource random, BlockPos pos, BlockState state) {
+        return isValidBonemealTarget(level, pos, state, level.isClientSide);
+    }
     @Override public void performBonemeal(ServerLevel level, RandomSource random, BlockPos pos, BlockState state) {
-        if (getAge(state) < getMaxAge() && eligible(level, pos)) level.setBlock(pos, state.setValue(fruit.getAgeProperty(), getAge(state) + 1), 2);
+        if (isValidBonemealTarget(level, pos, state, false)) level.setBlock(pos, state.setValue(fruit.getAgeProperty(), getAge(state) + 1), 2);
     }
 }

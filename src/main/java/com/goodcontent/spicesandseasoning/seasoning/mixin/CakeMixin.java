@@ -21,8 +21,11 @@ public abstract class CakeMixin {
     }
     @Redirect(method="eat",at=@At(value="INVOKE",target="Lnet/minecraft/world/entity/player/Player;canEat(Z)Z"))
     private static boolean spicy$allow(Player player,boolean always,LevelAccessor access,BlockPos pos,BlockState state,Player ignored) {
-        return player.canEat(always) || player.getFoodData().getSaturationLevel()<player.getFoodData().getFoodLevel() ||
-                SpiceApi.isSpicy(player,spicy$serving(access,pos,state));
+        if (player.canEat(always) || com.goodcontent.spicesandseasoning.core.SpiceMath.saturationRoom(
+                player.getFoodData().getFoodLevel(),player.getFoodData().getSaturationLevel())) return true;
+        if (access instanceof Level client && client.isClientSide
+                && CakePrediction.clientNextIsSpicy(client,pos,client.getBlockState(pos))) return true;
+        return SpiceApi.isSpicy(player,spicy$serving(access,pos,state));
     }
     @Redirect(method="eat",at=@At(value="INVOKE",target="Lnet/minecraft/world/food/FoodData;eat(IF)V"))
     private static void spicy$eat(FoodData data,int nutrition,float saturation,LevelAccessor access,BlockPos pos,BlockState state,Player player) {

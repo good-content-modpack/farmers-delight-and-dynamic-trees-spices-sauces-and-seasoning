@@ -95,7 +95,8 @@ public final class SauceMachineMenu extends AbstractContainerMenu {
         Slot slot = slots.get(index); if (!slot.hasItem()) return ItemStack.EMPTY;
         ItemStack source = slot.getItem(), copy = source.copy();
         if (index < machineSlots) { if (!moveItemStackTo(source, machineSlots, slots.size(), true)) return ItemStack.EMPTY; }
-        else if (!moveItemStackTo(source, 0, machineSlots, false)) return ItemStack.EMPTY;
+        // Vanilla's matching-stack merge bypasses Slot.mayPlace; never visit active or output slots.
+        else if (!moveItemStackTo(source, 0, saucer ? 2 : 7, false)) return ItemStack.EMPTY;
         if (source.isEmpty()) slot.set(ItemStack.EMPTY);
         else if (index < machineSlots) slot.set(source.copy()); // Persist even a partially extracted stack.
         else slot.setChanged();

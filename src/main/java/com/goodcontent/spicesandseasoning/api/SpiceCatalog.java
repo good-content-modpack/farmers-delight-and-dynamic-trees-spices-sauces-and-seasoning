@@ -18,6 +18,9 @@ public final class SpiceCatalog {
     public static final int MAX_SEASONING_MB = 250;
     public static final int MAX_ROOT_POTENCY = 1_000;
     public static final int MAX_PREPARATION_EQUIVALENTS = 4_096;
+    // At 8 fractional places even all six full 64-item slots fit the saved ratio
+    // numerator bound (6 * 64 * 4096 * 1e8), before reduction and volume division.
+    private static final int PREPARATION_SCALE = 8;
     private static final Map<String, Double> DEFAULT_ROOTS;
     private static final Map<String, SauceProfile> SAUCES;
     private static final Map<String, IngredientEquivalent> DEFAULT_PREPARATIONS;
@@ -124,6 +127,9 @@ public final class SpiceCatalog {
             if (!DEFAULT_ROOTS.containsKey(rootId) || !Double.isFinite(rootEquivalents)
                     || rootEquivalents <= 0 || rootEquivalents > MAX_PREPARATION_EQUIVALENTS)
                 throw new IllegalArgumentException("Invalid preparation equivalent");
+            if (java.math.BigDecimal.valueOf(rootEquivalents).stripTrailingZeros().scale() > PREPARATION_SCALE)
+                throw new IllegalArgumentException("Preparation precision exceeds the physical batch ratio bound");
+            com.goodcontent.spicesandseasoning.sauce.SauceComposition.Fraction.decimal(rootEquivalents);
         }
         public double units() { return SpiceCatalog.units(rootId) * rootEquivalents; }
     }
@@ -145,7 +151,7 @@ public final class SpiceCatalog {
         Map<String, IngredientEquivalent> forms = validatePreparations(preparationOverrides);
         settings = new Settings(roots, forms);
     }
-    private static Map<String, Double> validateRoots(Map<String, Double> overrides) {
+    public static Map<String, Double> validateRoots(Map<String, Double> overrides) {
         LinkedHashMap<String, Double> candidate = new LinkedHashMap<>(DEFAULT_ROOTS);
         java.util.Set<String> seen = new java.util.HashSet<>();
         overrides.forEach((key, value) -> {
@@ -154,6 +160,7 @@ public final class SpiceCatalog {
             if (!DEFAULT_ROOTS.containsKey(id)) throw new IllegalArgumentException("Unknown spice root: " + id);
             if (value == null || !Double.isFinite(value) || value < 0 || value > MAX_ROOT_POTENCY)
                 throw new IllegalArgumentException("Invalid potency for " + id + ": " + value);
+            com.goodcontent.spicesandseasoning.sauce.SauceComposition.Fraction.decimal(value);
             candidate.put(id, value);
         });
         return Collections.unmodifiableMap(candidate);

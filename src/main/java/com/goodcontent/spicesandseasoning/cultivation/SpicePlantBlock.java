@@ -35,9 +35,9 @@ public final class SpicePlantBlock extends BushBlock implements BonemealableBloc
         registerDefaultState(stateDefinition.any().setValue(AGE,0).setValue(LEAF_TAKEN,false));
     }
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> b) { b.add(AGE,LEAF_TAKEN); }
+    static boolean rootSoil(BlockState soil) { return soil.is(BlockTags.DIRT) || soil.is(Blocks.FARMLAND); }
     @Override protected boolean mayPlaceOn(BlockState soil, BlockGetter level, BlockPos pos) {
-        return soil.is(BlockTags.DIRT) || soil.is(Blocks.FARMLAND)
-            || (kind==PlantKind.BLACK_PEPPER && soil.is(this));
+        return rootSoil(soil) || (kind==PlantKind.BLACK_PEPPER && soil.is(this));
     }
     @Override public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx) {
         int age=state.getValue(AGE);
@@ -47,6 +47,9 @@ public final class SpicePlantBlock extends BushBlock implements BonemealableBloc
         return physicalEligible(level,pos) && SeasonalGrowth.fertile(level,pos,kind.id+"_plant");
     }
     public boolean physicalEligible(LevelReader level, BlockPos pos) {
+        return physicalEligible(level,pos,level.getMaxLocalRawBrightness(pos));
+    }
+    boolean physicalEligible(LevelReader level, BlockPos pos, int observedLight) {
         boolean moisture=false, support=false, space=false;
         for (Direction d: Direction.Plane.HORIZONTAL) {
             BlockPos p=pos.relative(d);
@@ -69,7 +72,7 @@ public final class SpicePlantBlock extends BushBlock implements BonemealableBloc
                 }
             }
         }
-        return kind.physical(level.getBiome(pos).value().getBaseTemperature(),level.getMaxLocalRawBrightness(pos),moisture,support,space);
+        return kind.physical(level.getBiome(pos).value().getBaseTemperature(),observedLight,moisture,support,space);
     }
     private static boolean hydrated(BlockState state) {
         return state.is(Blocks.FARMLAND) && state.getValue(FarmBlock.MOISTURE)>0;

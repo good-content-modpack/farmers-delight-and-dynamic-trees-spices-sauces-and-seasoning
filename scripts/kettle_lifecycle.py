@@ -23,7 +23,8 @@ def require(condition: bool, reason: str) -> None:
 
 
 def canonical_uuid(value: str) -> str:
-    require(isinstance(value,str) and str(UUID(value)) == value, "noncanonical UUID")
+    require(isinstance(value, str) and re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", value) is not None
+            and str(UUID(value)) == value, "noncanonical UUID")
     return value
 
 
@@ -99,6 +100,7 @@ def checkpoint(value: dict) -> None:
 
 
 def validate(prepare: dict, resume: dict) -> dict:
+    require(isinstance(prepare, dict) and isinstance(resume, dict), "receipts must be JSON objects")
     require(prepare.get("schema") == resume.get("schema") == "native_bottle_kettle_lifecycle_v2", "wrong schema")
     attempt = canonical_uuid(prepare.get("attempt"))
     require(resume.get("attempt") == attempt, "attempt changed")
@@ -121,7 +123,8 @@ def validate(prepare: dict, resume: dict) -> dict:
     require(prepare["shutdownCheckpoint"]["progress"] > prepare["unloadSnapshot"]["progress"], "reheat absent")
     require(resume.get("beforeFirstProcessingTick") is True
             and resume.get("before") == prepare["shutdownCheckpoint"], "real restart changed batch")
-    final=resume.get("final",{})
+    final = resume.get("final")
+    require(isinstance(final, dict), "final checkpoint must be a JSON object")
     require(final.get("batch") == "none" and final.get("progress") == 1200
             and final.get("waterMb") == final.get("reservedRoots") == final.get("reservedBottles")
             == final.get("reservedWaterMb") == final.get("inputBottles") == 0

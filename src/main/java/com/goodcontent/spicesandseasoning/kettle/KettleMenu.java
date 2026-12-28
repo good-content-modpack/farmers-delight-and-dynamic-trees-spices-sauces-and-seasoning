@@ -17,6 +17,7 @@ import org.jetbrains.annotations.Nullable;
 public final class KettleMenu extends AbstractContainerMenu {
     @Nullable private final KettleBlockEntity kettle;
     private final ContainerData values;
+    private final net.minecraft.world.inventory.DataSlot stirOwnership;
     public KettleMenu(int id, Inventory inventory, BlockPos packetPos) {
         // The open packet may arrive before a chunk or after a replacement. Slot and
         // data packets populate this separate client preview, not the block entity.
@@ -43,6 +44,11 @@ public final class KettleMenu extends AbstractContainerMenu {
             addSlot(new Slot(inventory, col + row*9 + 9, 8+col*18, 84+row*18));
         for (int col = 0; col < 9; col++) addSlot(new Slot(inventory, col, 8+col*18, 142));
         addDataSlots(data);
+        stirOwnership = kettle == null ? net.minecraft.world.inventory.DataSlot.standalone() : new net.minecraft.world.inventory.DataSlot() {
+            @Override public int get() { return kettle.stirOwnership(inventory.player); }
+            @Override public void set(int ignored) { /* authoritative per viewer */ }
+        };
+        addDataSlot(stirOwnership);
     }
     @Nullable public KettleBlockEntity kettle() { return kettle; }
     private boolean invalidState() { return kettle == null ? state() == 5 : kettle.invalidState(); }
@@ -51,6 +57,8 @@ public final class KettleMenu extends AbstractContainerMenu {
     public int outputBottles() { return values.get(2); }
     public int stirTicks() { return values.get(3); }
     public int state() { return values.get(4); }
+    public boolean readyToStir() { return state() == 1; }
+    public int stirOwnership() { return stirOwnership.get(); }
     @Override public boolean clickMenuButton(Player player, int id) {
         if (kettle == null || id < 0 || id > 2 || !stillValid(player)) return false;
         kettle.stir(player, id); return true;

@@ -49,6 +49,33 @@ public class BottleBatchContractTest {
         assertTrue(SauceBottleData.decode(inflatedQuantity).isEmpty());
     }
 
+    @Test void persistedSeasoningRequiresACompleteNonemptyCapture() {
+        var composition = composition();
+        var valid = com.goodcontent.spicesandseasoning.seasoning.SeasoningDose.EMPTY.add(composition, 50);
+        assertEquals(valid, com.goodcontent.spicesandseasoning.seasoning.SeasoningNbt.decode(
+                com.goodcontent.spicesandseasoning.seasoning.SeasoningNbt.encode(valid)).orElseThrow());
+        var incomplete = new com.goodcontent.spicesandseasoning.seasoning.SeasoningDose(valid.millibuckets());
+        assertThrows(IllegalArgumentException.class,
+                () -> com.goodcontent.spicesandseasoning.seasoning.SeasoningNbt.encode(incomplete));
+        assertThrows(IllegalArgumentException.class,
+                () -> com.goodcontent.spicesandseasoning.seasoning.SeasoningNbt.encode(
+                        com.goodcontent.spicesandseasoning.seasoning.SeasoningDose.EMPTY));
+    }
+
+    @Test void reducibleIntermediateRatiosDoNotDependOnSlotGrouping() {
+        double potency = 3071.999999999995;
+        var recipe = Map.of("chilli", 1.0);
+        var empty = new KettleBatch.SlotInput("!empty", 1, 0);
+        var combined = SauceComposition.of(List.of(new KettleBatch.SlotInput("chilli", potency, 8),
+                empty, empty, empty, empty, empty), List.of(8, 0, 0, 0, 0, 0), recipe);
+        var split = SauceComposition.of(List.of(new KettleBatch.SlotInput("chilli", potency, 4),
+                new KettleBatch.SlotInput("chilli", potency, 4), empty, empty, empty, empty),
+                List.of(4, 4, 0, 0, 0, 0), recipe);
+        assertEquals(combined, split);
+        assertEquals(combined, SauceComposition.read(combined.save()).orElseThrow());
+        assertEquals(new SauceComposition.Fraction(1, 1), new SauceComposition.Fraction(Long.MAX_VALUE, Long.MAX_VALUE));
+    }
+
     @Test void malformedPayloadNeverRefills() {
         var value = new SauceBottleData.Contents(composition(), 5);
         var tag = SauceBottleData.encode(value);
@@ -62,6 +89,11 @@ public class BottleBatchContractTest {
         broken = tag.copy(); broken.putString("extra", "sauce");
         assertTrue(SauceBottleData.decode(broken).isEmpty());
         broken = tag.copy(); broken.remove("composition");
+        assertTrue(SauceBottleData.decode(broken).isEmpty());
+        broken = tag.copy();
+        var malformedComposition = broken.getCompound("composition");
+        malformedComposition.putDouble("v", malformedComposition.getInt("v") + 0.5D);
+        assertTrue(SauceComposition.read(malformedComposition).isEmpty());
         assertTrue(SauceBottleData.decode(broken).isEmpty());
         broken = tag.copy(); broken.getCompound("composition").getList("roots", 10).getCompound(0).putLong("d", 0);
         assertTrue(SauceBottleData.decode(broken).isEmpty());

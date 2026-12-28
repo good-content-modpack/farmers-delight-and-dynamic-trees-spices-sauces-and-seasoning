@@ -36,7 +36,7 @@ public abstract class PieMixin {
     }
     @Redirect(method="cutSlice",at=@At(value="INVOKE",target="Lvectorwing/farmersdelight/common/block/PieBlock;getPieSliceItem()Lnet/minecraft/world/item/ItemStack;"),remap=false)
     private ItemStack spicy$cutSlice(PieBlock pie,Level level,BlockPos pos,BlockState state,Player player,Item knife) {
-        return com.goodcontent.spicesandseasoning.seasoning.ServingContext.currentOr(PlacedFoodAdapters.preview(level,pos,state,pie.getPieSliceItem()));
+        return com.goodcontent.spicesandseasoning.seasoning.ServingContext.currentOrGet(() -> PlacedFoodAdapters.preview(level,pos,state,pie.getPieSliceItem()));
     }
     @Redirect(method="consumeBite",at=@At(value="INVOKE",target="Lnet/minecraft/world/entity/player/Player;canEat(Z)Z",remap=true),remap=false)
     private boolean spicy$allowBite(Player player,boolean always,Level level,BlockPos pos,BlockState state,Player ignored) {

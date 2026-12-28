@@ -38,18 +38,21 @@ public final class SeasoningNbt {
         catch (IllegalArgumentException | ArithmeticException invalid) { return Optional.empty(); }
     }
     public static void write(ItemStack stack, SeasoningDose dose) {
-        if (!dose.millibuckets().keySet().equals(dose.compositions().keySet()))
-            throw new IllegalArgumentException("Seasoning requires captured compositions");
         if (dose.totalMb() == 0) { stack.removeTagKey(KEY); return; }
-        stack.getOrCreateTag().put(KEY,encode(dose));
+        CompoundTag encoded = encode(dose);
+        stack.getOrCreateTag().put(KEY,encoded);
+    }
+    static void requirePersistable(SeasoningDose dose) {
+        if (dose.totalMb() == 0 || !dose.millibuckets().keySet().equals(dose.compositions().keySet()))
+            throw new IllegalArgumentException("Persisted seasoning requires nonempty captured compositions");
     }
     public static CompoundTag encode(SeasoningDose dose) {
+        requirePersistable(dose);
         CompoundTag tag = new CompoundTag(); tag.putInt("v", SeasoningDose.VERSION);
         ListTag entries = new ListTag();
         dose.millibuckets().forEach((id,mb) -> {
             CompoundTag entry = new CompoundTag(); entry.putString("id",id); entry.putInt("mb",mb);
-            SauceComposition composition = dose.compositions().get(id);
-            if (composition != null) entry.put("composition", composition.save());
+            entry.put("composition", dose.compositions().get(id).save());
             entries.add(entry);
         });
         tag.put("sauces",entries); return tag;

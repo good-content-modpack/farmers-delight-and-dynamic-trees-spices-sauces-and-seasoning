@@ -87,6 +87,23 @@ class LifecycleProtocolTests(unittest.TestCase):
         self.assertTrue(result["protocolAccepted"])
         self.assertTrue(result["nativeAcceptanceRequiresRootProducerAndEvidenceReview"])
 
+    def test_null_and_array_receipts_fail_as_protocol_errors(self):
+        first, second = fixtures()
+        for value in (None, [], 1, ''):
+            with self.assertRaisesRegex(module.ProtocolError, 'receipts must be JSON objects'):
+                module.validate(value, second)
+            with self.assertRaisesRegex(module.ProtocolError, 'receipts must be JSON objects'):
+                module.validate(first, value)
+            with self.assertRaisesRegex(module.ProtocolError, 'final checkpoint must be a JSON object'):
+                module.validate(first, dict(second, final=value))
+
+    def test_noncanonical_uuid_spellings_are_rejected(self):
+        value = '143fc92d-c507-4a6c-9aff-33a6f9072aba'
+        self.assertEqual(module.canonical_uuid(value), value)
+        for spelling in (value.upper(), value.replace('-', ''), '{' + value + '}', 'urn:uuid:' + value, 'broken'):
+            with self.assertRaisesRegex(module.ProtocolError, 'noncanonical UUID'):
+                module.canonical_uuid(spelling)
+
     def test_mismatched_attempt_world_or_process_is_rejected(self):
         for key,value in (("attempt",str(uuid4())),("worldUuid",str(uuid4())),("worldPath","other"),("pid",18301)):
             with self.subTest(key=key):

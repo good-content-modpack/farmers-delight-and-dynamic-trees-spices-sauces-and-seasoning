@@ -6,12 +6,10 @@ import com.goodcontent.spicesandseasoning.sauce.SauceContent;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
+import java.nio.file.LinkOption;
 import java.security.MessageDigest;
 import java.util.HexFormat;
 import java.util.UUID;
@@ -82,8 +80,12 @@ public final class KettleLifecycleFixture {
         require(!Boolean.getBoolean("forge.gameTestServer"),"not a normal server");
         require(level.players().isEmpty(),"players present during fixture");
         require(POS.distSqr(level.getSharedSpawnPos())>512d*512d,"target near spawn");
-        require(!Files.exists(config.receipts().resolve(config.phase()+".raw.json")),"receipt already exists");
-        receipt.addProperty("schema","native_bottle_kettle_lifecycle_v2");
+        for (String filename : new String[]{config.phase()+".raw.json", "failure-"+config.phase()+".json"}) {
+            require(Files.notExists(config.receipts().resolve(filename), LinkOption.NOFOLLOW_LINKS)
+                    && Files.notExists(config.receipts().resolve(filename+".part"), LinkOption.NOFOLLOW_LINKS),
+                    "receipt path already occupied or inaccessible");
+        }
+        receipt.addProperty("schema",KettleLifecycleEvidence.SCHEMA);
         receipt.addProperty("attempt",config.attempt()); receipt.addProperty("phase",config.phase());
         receipt.addProperty("pid",ProcessHandle.current().pid());
         receipt.addProperty("processStart",ProcessHandle.current().info().startInstant().orElseThrow().toString());
@@ -105,10 +107,9 @@ public final class KettleLifecycleFixture {
     private void begin() throws Exception {
         Path marker=world.resolve("bottle-kettle-fixture-owner.json");
         if(config.phase().equals("prepare")) {
-            require(!Files.exists(marker),"fresh-world marker exists");
             JsonObject owner=new JsonObject(); owner.addProperty("attempt",config.attempt());
             owner.addProperty("worldUuid",UUID.randomUUID().toString()); owner.addProperty("worldPath",world.toString());
-            Files.writeString(marker,JSON.toJson(owner),StandardCharsets.UTF_8);
+            KettleLifecycleEvidence.create(marker,JSON.toJson(owner));
             receipt.add("worldUuid",owner.get("worldUuid"));
             acquire(); require(level.getBlockState(POS).isAir(),"target occupied");
             level.setBlock(POS.below(),Blocks.MAGMA_BLOCK.defaultBlockState(),3);
@@ -122,15 +123,13 @@ public final class KettleLifecycleFixture {
                     "inputs not physically reserved at start");
             phase=Phase.HEAT;
         } else {
-            JsonObject owner=JsonParser.parseString(Files.readString(marker)).getAsJsonObject();
-            JsonObject previous=JsonParser.parseString(Files.readString(config.receipts().resolve("prepare.raw.json"))).getAsJsonObject();
-            require(owner.get("attempt").getAsString().equals(config.attempt())
-                    && owner.get("worldPath").getAsString().equals(world.toString()),"world owner mismatch");
-            require(previous.get("worldUuid").equals(owner.get("worldUuid"))
-                    && previous.get("pid").getAsLong()!=ProcessHandle.current().pid(),"not a distinct JVM/world");
-            require(previous.get("nativeSaveCompleted").getAsBoolean()
-                    && sha256(region()).equals(previous.get("closedRegionSha256").getAsString()),"region changed since prepare");
-            receipt.add("worldUuid",owner.get("worldUuid"));
+            JsonObject owner=KettleLifecycleEvidence.read(marker,4096);
+            JsonObject previous=KettleLifecycleEvidence.read(config.receipts().resolve("prepare.raw.json"),1048576);
+            Path region=region();
+            require(Files.isRegularFile(region, LinkOption.NOFOLLOW_LINKS) && region.toRealPath().equals(region),
+                    "unsafe prepare region");
+            receipt.addProperty("worldUuid",KettleLifecycleEvidence.verifyPrepare(owner,previous,config.attempt(),world,
+                    ProcessHandle.current().pid(),sha256(region)));
             shutdown=previous.getAsJsonObject("shutdownCheckpoint");
             acquire(); kettle=(KettleBlockEntity)level.getBlockEntity(POS);
             require(kettle!=null && snapshot().equals(shutdown),"before-first-tick escrow snapshot mismatch");
@@ -275,9 +274,7 @@ public final class KettleLifecycleFixture {
     }
     private Path region() { return world.resolve("region/r."+(CHUNK.x>>5)+"."+(CHUNK.z>>5)+".mca"); }
     private void write(String file) throws IOException {
-        Path partial=config.receipts().resolve(file+".part"),output=config.receipts().resolve(file);
-        Files.writeString(partial,JSON.toJson(receipt),StandardCharsets.UTF_8);
-        Files.move(partial,output,StandardCopyOption.ATOMIC_MOVE);
+        KettleLifecycleEvidence.publish(config.receipts().resolve(file),JSON.toJson(receipt));
     }
     private static String sha256(Path path) throws Exception {
         MessageDigest digest=MessageDigest.getInstance("SHA-256");

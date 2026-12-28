@@ -64,6 +64,11 @@ public final class MachineSavedInputs {
         return true;
     }
 
+    public static boolean optionalCompoundList(Tag raw, int maxEntries) {
+        return raw == null || raw instanceof ListTag list && list.size() <= maxEntries
+                && (list.isEmpty() || list.getElementType() == Tag.TAG_COMPOUND);
+    }
+
     /** Append new invalid fields without overwriting or reinterpreting already opaque recovery data. */
     public static CompoundTag preserve(CompoundTag existing, String key, Tag raw) {
         if (raw == null) return existing;

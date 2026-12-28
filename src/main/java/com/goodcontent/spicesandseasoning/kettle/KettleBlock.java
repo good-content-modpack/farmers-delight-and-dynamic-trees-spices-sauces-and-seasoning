@@ -1,5 +1,6 @@
 package com.goodcontent.spicesandseasoning.kettle;
 
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.context.BlockPlaceContext;
@@ -23,6 +24,8 @@ import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.capability.IFluidHandler;
@@ -56,9 +59,11 @@ public final class KettleBlock extends BaseEntityBlock {
             return InteractionResult.CONSUME;
         }
         ItemStack held = player.getItemInHand(hand);
-        if (held.is(Items.WATER_BUCKET) && kettle.water.isEmpty()) {
-            if (kettle.water.fill(new FluidStack(Fluids.WATER, 1000), IFluidHandler.FluidAction.EXECUTE) == 1000) {
+        if (held.is(Items.WATER_BUCKET)) {
+            int inserted = kettle.water.fill(new FluidStack(Fluids.WATER, 1000), IFluidHandler.FluidAction.EXECUTE);
+            if (inserted > 0) {
                 replaceOne(player, hand, new ItemStack(Items.BUCKET));
+                if (inserted < 1000) give(player, RecoveryFlaskItem.containing(1000 - inserted));
                 return InteractionResult.CONSUME;
             }
         }
@@ -67,7 +72,7 @@ public final class KettleBlock extends BaseEntityBlock {
             if (amount > 0 && kettle.water.getSpace() >= amount && kettle.water.fill(new FluidStack(Fluids.WATER, amount),
                     IFluidHandler.FluidAction.SIMULATE) == amount) {
                 kettle.water.fill(new FluidStack(Fluids.WATER, amount), IFluidHandler.FluidAction.EXECUTE);
-                replaceOne(player, hand, new ItemStack(Items.GLASS_BOTTLE));
+                replaceOne(player, hand, ItemStack.EMPTY);
                 return InteractionResult.CONSUME;
             }
         }
@@ -78,7 +83,19 @@ public final class KettleBlock extends BaseEntityBlock {
         ItemStack held = player.getItemInHand(hand);
         held.shrink(1);
         if (held.isEmpty()) player.setItemInHand(hand, remainder);
-        else if (!player.getInventory().add(remainder)) player.drop(remainder, false);
+        else give(player, remainder);
+    }
+    private static void give(Player player, ItemStack stack) {
+        if (!stack.isEmpty() && !player.getInventory().add(stack)) player.drop(stack, false);
+    }
+    @Override public List<ItemStack> getDrops(BlockState state, LootParams.Builder loot) {
+        var drops = super.getDrops(state, loot);
+        if (loot.getOptionalParameter(LootContextParams.BLOCK_ENTITY) instanceof KettleBlockEntity kettle
+                && kettle.hasRecoveryDrop()) {
+            // The tagged block is paid by removal, either side of the native loot query.
+            return drops.stream().filter(stack -> !stack.is(KettleContent.KETTLE_ITEM.get())).toList();
+        }
+        return drops;
     }
     @Override public void onRemove(BlockState state, Level level, BlockPos pos, BlockState replacement, boolean moving) {
         if (!state.is(replacement.getBlock()) && !level.isClientSide && level.getBlockEntity(pos) instanceof KettleBlockEntity kettle)

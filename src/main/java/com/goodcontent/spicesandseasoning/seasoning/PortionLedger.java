@@ -4,7 +4,8 @@ import java.util.*;
 
 /** Conserves integer mB over arbitrary partial serving sequences. */
 public record PortionLedger(int remaining, SeasoningDose dose) {
-    public PortionLedger { if (remaining < 1 || remaining > 64) throw new IllegalArgumentException("Portions"); Objects.requireNonNull(dose); }
+    public static boolean supportsCount(int count) { return count >= 1 && count <= 64; }
+    public PortionLedger { if (!supportsCount(remaining)) throw new IllegalArgumentException("Portions"); Objects.requireNonNull(dose); }
     public SeasoningDose next() {
         Map<String,Integer> share = new TreeMap<>();
         dose.millibuckets().forEach((id,mb) -> { int n=mb/remaining; if(n>0) share.put(id,n); });

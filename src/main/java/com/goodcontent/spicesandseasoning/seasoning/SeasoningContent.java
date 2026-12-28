@@ -4,7 +4,6 @@ import com.goodcontent.spicesandseasoning.api.SpiceProfilesReloadedEvent;
 import com.goodcontent.spicesandseasoning.inference.RecipeInference;
 import net.minecraft.world.item.crafting.*;
 import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.event.OnDatapackSyncEvent;
 import net.minecraftforge.event.server.*;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.registries.*;
@@ -15,9 +14,8 @@ public final class SeasoningContent {
     private SeasoningContent() {}
     public static void register(IEventBus bus) {
         SERIALIZERS.register(bus);
+        CakePrediction.register();
         MinecraftForge.EVENT_BUS.addListener(SeasoningContent::tooltip);
-        MinecraftForge.EVENT_BUS.addListener(SeasoningContent::started);
-        MinecraftForge.EVENT_BUS.addListener(SeasoningContent::synced);
         MinecraftForge.EVENT_BUS.addListener(SeasoningContent::stopped);
         MinecraftForge.EVENT_BUS.addListener(net.minecraftforge.eventbus.api.EventPriority.HIGH,SeasoningContent::profiles);
     }
@@ -26,13 +24,9 @@ public final class SeasoningContent {
         if(units>0) event.getToolTip().add(net.minecraft.network.chat.Component.translatable("tooltip.spices_and_seasoning.spice_units",String.format(java.util.Locale.ROOT,"%.4g",units)));
         SeasoningNbt.read(event.getItemStack()).filter(d -> d.totalMb()>0).ifPresent(d -> event.getToolTip().add(net.minecraft.network.chat.Component.translatable("tooltip.spices_and_seasoning.sauce_volume",d.totalMb())));
     }
-    private static void started(ServerStartedEvent event) { RecipeInference.rebuild(event.getServer()); }
-    private static void synced(OnDatapackSyncEvent event) {
-        if(event.getPlayer()==null) RecipeInference.rebuild(event.getPlayerList().getServer());
-    }
-    private static void stopped(ServerStoppedEvent event) { RecipeInference.clear(); }
+    private static void stopped(ServerStoppedEvent event) { RecipeInference.clearServer(); }
     private static void profiles(SpiceProfilesReloadedEvent event) {
-        var server=net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer();
+        var server=event.server();
         if(server!=null && server.isSameThread()) RecipeInference.rebuild(server);
     }
 }

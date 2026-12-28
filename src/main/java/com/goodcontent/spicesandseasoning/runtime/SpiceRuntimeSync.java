@@ -42,6 +42,14 @@ final class SpiceRuntimeSync {
     private static void unload(ModConfigEvent.Unloading event) {
         if (SpiceRuntimeConfig.owns(event.getConfig())) SpiceRuntimeConfig.clearRemote();
     }
+    @net.minecraftforge.fml.common.Mod.EventBusSubscriber(modid = "spices_and_seasoning", value = net.minecraftforge.api.distmarker.Dist.CLIENT)
+    public static final class ClientLogout {
+        @net.minecraftforge.eventbus.api.SubscribeEvent
+        public static void logout(net.minecraftforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) {
+            SpiceRuntimeConfig.clearRemote(event.getConnection());
+        }
+    }
+
     record Settings(double hpPerUnit, double hpCap, double miningCap, double movementCap) {
         Settings {
             bounded(hpPerUnit, 8); bounded(hpCap, 8); bounded(miningCap, .4); bounded(movementCap, .2);
@@ -58,7 +66,7 @@ final class SpiceRuntimeSync {
         }
         static void handle(Settings settings, Supplier<NetworkEvent.Context> contexts) {
             var context = contexts.get();
-            context.enqueueWork(() -> SpiceRuntimeConfig.acceptRemote(settings));
+            context.enqueueWork(() -> SpiceRuntimeConfig.acceptRemote(context.getNetworkManager(), settings));
             context.setPacketHandled(true);
         }
     }

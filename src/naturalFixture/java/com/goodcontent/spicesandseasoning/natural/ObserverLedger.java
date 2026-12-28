@@ -14,7 +14,9 @@ public final class ObserverLedger {
     private boolean sealed;
 
     public synchronized void invalidate(String reason) {
-        if (invalid.isEmpty()) invalid = reason.length() > 256 ? reason.substring(0, 256) : reason;
+        if (!invalid.isEmpty()) return;
+        if (reason == null || reason.isBlank()) { invalid = "UNSPECIFIED_OBSERVER_FAILURE"; return; }
+        invalid = reason.length() > 256 ? reason.substring(0, 256) : reason;
     }
 
     /** Caller supplies a newly owned JSON object, never reused after this call. No file I/O. */

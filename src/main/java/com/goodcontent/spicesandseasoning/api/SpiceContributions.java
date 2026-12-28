@@ -29,7 +29,7 @@ public final class SpiceContributions {
     }
 
     public static double dietGain(double paidUnits) {
-        if (!Double.isFinite(paidUnits) || paidUnits < 0 || paidUnits > 10000)
+        if (!Double.isFinite(paidUnits) || paidUnits < 0 || paidUnits > SpiceMath.MAX_PAID_UNITS)
             throw new IllegalArgumentException("Invalid paid Spice units");
         return SpiceMath.dietGain(paidUnits);
     }
@@ -49,7 +49,7 @@ public final class SpiceContributions {
         private static final class Provider implements com.goodcontent.nutritionandmetabolism.api.SpiceEffects.Provider {
             @Override public double resolveUnits(net.minecraft.world.entity.player.Player player,
                                                  net.minecraft.world.item.ItemStack stack) {
-                return SpiceApi.resolveUnits(player, stack);
+                return SpiceMath.boundedPaidUnits(SpiceApi.resolveUnits(player, stack));
             }
             @Override public double dietGain(double paidUnits) { return SpiceContributions.dietGain(paidUnits); }
             @Override public com.goodcontent.nutritionandmetabolism.api.SpiceEffects.Terms terms(

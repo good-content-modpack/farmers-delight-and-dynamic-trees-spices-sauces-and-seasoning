@@ -140,7 +140,8 @@ public final class KaleidoscopePlacedFood {
                 PlacedFoodAdapters.completed(server, origin, before);
                 if (actor instanceof ServerPlayer player && !(player instanceof FakePlayer)
                         && player.connection != null && !player.hasDisconnected()) {
-                    double units = SpiceApi.resolveUnits(player, portion); // exact per-bite dose, in scope
+                    double units = com.goodcontent.spicesandseasoning.core.SpiceMath.boundedPaidUnits(
+                            SpiceApi.resolveUnits(player, portion)); // exact per-bite dose within the paid SPI
                     MinecraftForge.EVENT_BUS.post(new NativePlacedServingEvent(player, portion,
                             operation.hunger.nutrition(), operation.hunger.saturation(), fraction, units));
                     SpiceRuntime.applyCompletedUnits(player, units); // HP once, NOT a second Diet award.

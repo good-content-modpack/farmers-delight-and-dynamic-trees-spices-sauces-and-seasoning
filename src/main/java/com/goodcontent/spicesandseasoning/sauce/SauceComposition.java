@@ -20,37 +20,49 @@ public record SauceComposition(Map<String, SauceComposition.Root> roots) {
     public static final int VERSION = 2;
     public record Fraction(long n, long d) {
         public Fraction {
-            if (n < 0 || d <= 0 || n > LIMIT || d > LIMIT) throw new IllegalArgumentException("Unbounded ratio");
+            if (n < 0 || d <= 0) throw new IllegalArgumentException("Invalid ratio");
             long gcd = BigInteger.valueOf(n).gcd(BigInteger.valueOf(d)).longValueExact();
             n /= gcd; d /= gcd;
+            if (n > LIMIT || d > LIMIT) throw new IllegalArgumentException("Unbounded ratio");
         }
         public Fraction add(Fraction other) {
             BigInteger numerator = BigInteger.valueOf(n).multiply(BigInteger.valueOf(other.d))
                     .add(BigInteger.valueOf(other.n).multiply(BigInteger.valueOf(d)));
             BigInteger denominator = BigInteger.valueOf(d).multiply(BigInteger.valueOf(other.d));
-            BigInteger gcd = numerator.gcd(denominator);
-            return new Fraction(numerator.divide(gcd).longValueExact(), denominator.divide(gcd).longValueExact());
+            return reduced(numerator, denominator);
         }
         public Fraction divide(int divisor) {
             if (divisor <= 0) throw new IllegalArgumentException("Volume");
             BigInteger denominator = BigInteger.valueOf(d).multiply(BigInteger.valueOf(divisor));
-            BigInteger gcd = BigInteger.valueOf(n).gcd(denominator);
-            return new Fraction(BigInteger.valueOf(n).divide(gcd).longValueExact(), denominator.divide(gcd).longValueExact());
+            return reduced(BigInteger.valueOf(n), denominator);
         }
         public double value() { return (double)n / d; }
         public static Fraction decimal(double value) {
             if (!Double.isFinite(value) || value < 0) throw new IllegalArgumentException("Invalid profile value");
             return decimal(BigDecimal.valueOf(value));
         }
-        public static Fraction decimal(BigDecimal value) {
-            if (value.signum() < 0) throw new IllegalArgumentException("Invalid profile value");
+        private static Fraction reduced(BigInteger numerator, BigInteger denominator) {
+            BigInteger gcd = numerator.gcd(denominator);
+            BigInteger n = numerator.divide(gcd), d = denominator.divide(gcd);
+            BigInteger limit = BigInteger.valueOf(LIMIT);
+            if (n.compareTo(limit) > 0 || d.compareTo(limit) > 0) throw new IllegalArgumentException("Unbounded ratio");
+            return new Fraction(n.longValueExact(), d.longValueExact());
+        }
+        private static Fraction readBounded(long n, long d) {
+            if (n > LIMIT || d > LIMIT) throw new IllegalArgumentException("Unbounded saved ratio");
+            return new Fraction(n, d);
+        }
+        public static Fraction decimal(BigDecimal value) { return decimalRatio(value, 1); }
+        private static Fraction decimalRatio(BigDecimal value, int divisor) {
+            if (value.signum() < 0 || value.compareTo(BigDecimal.valueOf(LIMIT).multiply(BigDecimal.valueOf(divisor))) > 0)
+                throw new IllegalArgumentException("Invalid profile value");
             BigDecimal decimal = value.stripTrailingZeros();
             if (decimal.scale() > 12) throw new IllegalArgumentException("Profile precision exceeds canonical bound");
             BigInteger numerator = decimal.unscaledValue();
             BigInteger denominator = BigInteger.ONE;
             if (decimal.scale() > 0) denominator = BigInteger.TEN.pow(decimal.scale());
             else numerator = numerator.multiply(BigInteger.TEN.pow(-decimal.scale()));
-            return new Fraction(numerator.longValueExact(), denominator.longValueExact());
+            return reduced(numerator, denominator.multiply(BigInteger.valueOf(divisor)));
         }
     }
     public record Root(Fraction equivalentPerMb, Fraction potencyAtProduction) {
@@ -86,7 +98,7 @@ public record SauceComposition(Map<String, SauceComposition.Root> roots) {
         quantities(slots, counts).forEach((id, amount) -> {
             Double strength = potency.get(id);
             if (strength == null) throw new IllegalArgumentException("Missing root potency");
-            result.put(id, new Root(amount.divide(KettleBatch.VOLUME), Fraction.decimal(strength)));
+            result.put(id, new Root(Fraction.decimalRatio(amount, KettleBatch.VOLUME), Fraction.decimal(strength)));
         });
         return new SauceComposition(result);
     }
@@ -95,18 +107,20 @@ public record SauceComposition(Map<String, SauceComposition.Root> roots) {
         var quantities = quantities(slots, slots.stream().map(KettleBatch.SlotInput::count).toList());
         if (!roots.keySet().equals(quantities.keySet())) return false;
         return quantities.entrySet().stream().allMatch(entry ->
-            roots.get(entry.getKey()).equivalentPerMb().equals(entry.getValue().divide(KettleBatch.VOLUME)));
+            roots.get(entry.getKey()).equivalentPerMb().equals(Fraction.decimalRatio(entry.getValue(), KettleBatch.VOLUME)));
     }
-    private static Map<String, Fraction> quantities(List<KettleBatch.SlotInput> slots, List<Integer> counts) {
+    private static Map<String, BigDecimal> quantities(List<KettleBatch.SlotInput> slots, List<Integer> counts) {
         if (slots.size() != 6 || counts.size() != 6) throw new IllegalArgumentException("Six-slot plan required");
-        Map<String, Fraction> quantity = new TreeMap<>();
+        Map<String, BigDecimal> quantity = new TreeMap<>();
         for (int i = 0; i < 6; i++) {
             int used = counts.get(i);
             if (used < 0 || used > slots.get(i).count()) throw new IllegalArgumentException("Invalid debit");
             if (used == 0) continue;
             var slot = slots.get(i);
-            Fraction amount = Fraction.decimal(BigDecimal.valueOf(slot.rootEquivalents()).multiply(BigDecimal.valueOf(used)));
-            quantity.merge(slot.root(), amount, Fraction::add);
+            BigDecimal equivalent = BigDecimal.valueOf(slot.rootEquivalents()).stripTrailingZeros();
+            if (equivalent.scale() > 12 || equivalent.compareTo(BigDecimal.valueOf(SpiceCatalog.MAX_PREPARATION_EQUIVALENTS)) > 0)
+                throw new IllegalArgumentException("Invalid paid equivalent");
+            quantity.merge(slot.root(), equivalent.multiply(BigDecimal.valueOf(used)), BigDecimal::add);
         }
         return quantity;
     }
@@ -150,8 +164,8 @@ public record SauceComposition(Map<String, SauceComposition.Root> roots) {
                     !entry.contains("n", Tag.TAG_LONG) || !entry.contains("d", Tag.TAG_LONG) ||
                     !entry.contains("pn", Tag.TAG_LONG) || !entry.contains("pd", Tag.TAG_LONG)) return Optional.empty();
                 if (roots.putIfAbsent(entry.getString("id"), new Root(
-                    new Fraction(entry.getLong("n"), entry.getLong("d")),
-                    new Fraction(entry.getLong("pn"), entry.getLong("pd")))) != null) return Optional.empty();
+                    Fraction.readBounded(entry.getLong("n"), entry.getLong("d")),
+                    Fraction.readBounded(entry.getLong("pn"), entry.getLong("pd")))) != null) return Optional.empty();
             }
             return Optional.of(new SauceComposition(roots));
         } catch (IllegalArgumentException | ArithmeticException invalid) { return Optional.empty(); }

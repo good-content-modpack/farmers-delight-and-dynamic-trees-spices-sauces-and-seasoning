@@ -48,13 +48,18 @@ public final class SpiceApi {
     public static synchronized boolean hasServingAdapter(ItemStack stack) {
         return SERVINGS.containsKey(ForgeRegistries.ITEMS.getKey(stack.getItem()));
     }
+    public static synchronized boolean hasValidServingAdapter(ItemStack stack) {
+        var adapter = SERVINGS.get(ForgeRegistries.ITEMS.getKey(stack.getItem()));
+        return adapter != null && com.goodcontent.spicesandseasoning.seasoning.PortionLedger.supportsCount(adapter.applyAsInt(stack));
+    }
     public static synchronized int servings(ItemStack stack) {
         var id=ForgeRegistries.ITEMS.getKey(stack.getItem());
         var adapter=SERVINGS.get(id);
         int nativeCount=stack.getItem() instanceof net.minecraft.world.item.BlockItem block
                 ? com.goodcontent.spicesandseasoning.seasoning.PlacedFoodAdapters.remaining(block.getBlock().defaultBlockState()) : 0;
         int count=adapter == null ? Math.max(1,nativeCount) : adapter.applyAsInt(stack);
-        if(count<=0 || count>64) throw new IllegalStateException("Serving adapter returned an invalid portion count");
+        if(!com.goodcontent.spicesandseasoning.seasoning.PortionLedger.supportsCount(count))
+            throw new IllegalStateException("Serving adapter returned an invalid portion count");
         return count;
     }
     /** Per physical item, irrespective of stack count. No Diet calls, ever. */

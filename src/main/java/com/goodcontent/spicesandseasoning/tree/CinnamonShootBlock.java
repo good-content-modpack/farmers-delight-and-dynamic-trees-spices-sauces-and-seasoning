@@ -4,7 +4,6 @@ import com.goodcontent.spicesandseasoning.cultivation.CultivationContent;
 import com.goodcontent.spicesandseasoning.cultivation.SeasonalGrowth;
 import com.ferreusveritas.dynamictrees.api.TreeHelper;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
@@ -33,22 +32,22 @@ public final class CinnamonShootBlock extends BushBlock implements BonemealableB
     @Override public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx) {
         return Block.box(4, 0, 4, 12, 4 + state.getValue(AGE) * 4, 12);
     }
+    private static CinnamonStoolSupport stool(LevelReader level, BlockPos pos) {
+        return CinnamonStoolSupport.scan(pos, level::hasChunkAt, trunk -> {
+            var branch = TreeHelper.getBranch(level.getBlockState(trunk));
+            return branch != null && branch.getFamily().getRegistryName().equals(TreeContent.id("cinnamon"))
+                    && TreeHelper.isRooty(level.getBlockState(trunk.below())) && TreeHelper.getRadius(level, trunk) >= 3;
+        });
+    }
+
     public static boolean liveStool(LevelReader level, BlockPos pos) {
-        for (Direction side : Direction.Plane.HORIZONTAL) {
-            BlockPos trunk = pos.relative(side);
-            if (!level.hasChunkAt(trunk)) continue;
-            BlockState branchState = level.getBlockState(trunk);
-            var branch = TreeHelper.getBranch(branchState);
-            if (branch != null && branch.getFamily().getRegistryName().equals(TreeContent.id("cinnamon"))
-                    && TreeHelper.isRooty(level.getBlockState(trunk.below())) && TreeHelper.getRadius(level, trunk) >= 3) return true;
-        }
-        return false;
+        return stool(level, pos) == CinnamonStoolSupport.LIVE;
     }
     @Override public boolean canSurvive(BlockState state, LevelReader level, BlockPos pos) {
-        return super.canSurvive(state, level, pos) && liveStool(level, pos);
+        return super.canSurvive(state, level, pos) && stool(level, pos) != CinnamonStoolSupport.ABSENT;
     }
     private boolean eligible(Level level, BlockPos pos) {
-        return canSurvive(level.getBlockState(pos), level, pos) && SpiceTreeSpecies.physical(level, pos)
+        return super.canSurvive(level.getBlockState(pos), level, pos) && liveStool(level, pos) && SpiceTreeSpecies.physical(level, pos)
                 && SeasonalGrowth.fertile(level, pos, "cinnamon_shoot");
     }
     @Override public void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
@@ -61,6 +60,9 @@ public final class CinnamonShootBlock extends BushBlock implements BonemealableB
     }
     @Override public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
         if (player.getItemInHand(hand).isEmpty()) {
+            ItemStack offhand = player.getOffhandItem();
+            if (hand == InteractionHand.MAIN_HAND && (offhand.is(Items.SHEARS)
+                    || offhand.getItem() instanceof net.minecraft.world.item.BoneMealItem)) return InteractionResult.PASS;
             if (!level.isClientSide) player.displayClientMessage(net.minecraft.network.chat.Component.translatable("info.spices_and_seasoning.cinnamon_shoot", state.getValue(AGE), 3), true);
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
@@ -72,7 +74,11 @@ public final class CinnamonShootBlock extends BushBlock implements BonemealableB
         return InteractionResult.sidedSuccess(level.isClientSide);
     }
     @Override public List<ItemStack> getDrops(BlockState state, LootParams.Builder params) {
-        return state.getValue(AGE) == 3 ? List.of(new ItemStack(CultivationContent.item("cinnamon_bark"), 2)) : List.of();
+        ItemStack tool = params.getOptionalParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.TOOL);
+        var origin = params.getOptionalParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.ORIGIN);
+        return state.getValue(AGE) == 3 && tool != null && tool.is(Items.SHEARS) && origin != null
+                && liveStool(params.getLevel(), BlockPos.containing(origin))
+                ? List.of(new ItemStack(CultivationContent.item("cinnamon_bark"), 2)) : List.of();
     }
     @Override public boolean isValidBonemealTarget(LevelReader level, BlockPos pos, BlockState state, boolean client) {
         return state.getValue(AGE) < 3 && level instanceof Level actual && eligible(actual, pos);

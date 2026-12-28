@@ -155,6 +155,14 @@ public final class SauceMachineEntity extends KineticBlockEntity implements Menu
     }
     private boolean powered() { return !isOverStressed() && Math.abs(getSpeed()) >= 16; }
     private int workPerTick() { return Math.min((int) Math.abs(getSpeed()), 256); }
+    private int accrueWork() {
+        int work = workPerTick();
+        if (work == 0) return 0;
+        int total = workRemainder + work;
+        workRemainder = total % 32;
+        setChanged(); // A fractional-only tick changes the persisted remainder too.
+        return total / 32;
+    }
     private boolean selectedForSlot(int slot, ItemStack stack) {
         if (slot < 0 || slot >= ghost.size() || stack.isEmpty() || stack.hasTag()) return false;
         return ghost.get(slot).id().equals(ForgeRegistries.ITEMS.getKey(stack.getItem()));
@@ -187,11 +195,8 @@ public final class SauceMachineEntity extends KineticBlockEntity implements Menu
         if (!batch.finished()) {
             if (!KettleBlockEntity.heated(level, worldPosition)) { waiting = "no_heat"; return; }
             if (!powered()) { waiting = isOverStressed() ? "overstressed" : "no_rotation"; return; }
-            workRemainder += workPerTick();
-            if (workRemainder >= 32) {
-                int progress = workRemainder / 32; workRemainder %= 32;
-                batch = batch.advance(progress); setChanged();
-            }
+            int progress = accrueWork();
+            if (progress > 0) batch = batch.advance(progress);
             waiting = "working";
         }
         if (batch.finished()) {
@@ -253,9 +258,14 @@ public final class SauceMachineEntity extends KineticBlockEntity implements Menu
         if (level == null || level.isClientSide) return InteractionResult.SUCCESS;
         if (corrupt != null) { player.displayClientMessage(Component.literal("Invalid saved sauce machine state; processing disabled"), true); return InteractionResult.CONSUME; }
         ItemStack held = player.getItemInHand(hand);
-        if (!saucer && held.is(Items.WATER_BUCKET) && water.isEmpty() && canOutput(8, new ItemStack(Items.BUCKET))) {
-            water.fill(new FluidStack(Fluids.WATER, 1000), IFluidHandler.FluidAction.EXECUTE);
-            held.shrink(1); output(8, new ItemStack(Items.BUCKET)); return InteractionResult.CONSUME;
+        if (!saucer && held.is(Items.WATER_BUCKET) && water.isEmpty()) {
+            boolean creative = player.getAbilities().instabuild;
+            ItemStack returned = new ItemStack(Items.BUCKET);
+            if ((creative || canOutput(8, returned))
+                    && water.fill(new FluidStack(Fluids.WATER, 1000), IFluidHandler.FluidAction.EXECUTE) == 1000) {
+                if (!creative) { held.shrink(1); output(8, returned); }
+                return InteractionResult.CONSUME;
+            }
         }
         if (saucer && held.isEmpty() && player.isShiftKeyDown() && job == null && !inventory.getStackInSlot(2).isEmpty()) {
             ItemStack active = inventory.getStackInSlot(2).copy(); inventory.setStackInSlot(2, ItemStack.EMPTY);
@@ -339,7 +349,9 @@ public final class SauceMachineEntity extends KineticBlockEntity implements Menu
             if (job == null) quarantine(tag, "Job");
             quarantine(tag, "Batch");
         } else {
-            if (tag.contains("Ghost") && !loadGhost(tag.get("Ghost"))) quarantine(tag, "Ghost");
+            Tag rawGhost = tag.get("Ghost");
+            if (!MachineSavedInputs.optionalCompoundList(rawGhost, 6) || rawGhost != null && !loadGhost((ListTag) rawGhost))
+                quarantine(tag, "Ghost");
             if (tag.get("Batch") instanceof CompoundTag raw) batch = ReservedSauceBatch.read(raw).orElse(null);
             if (batch == null) quarantine(tag, "Batch");
             quarantine(tag, "Job");
@@ -348,8 +360,7 @@ public final class SauceMachineEntity extends KineticBlockEntity implements Menu
     private void quarantine(CompoundTag tag, String key) {
         corrupt = MachineSavedInputs.preserve(corrupt, key, tag.get(key));
     }
-    private boolean loadGhost(Tag raw) {
-        if (!(raw instanceof ListTag entries) || entries.size() > 6) return false;
+    private boolean loadGhost(ListTag entries) {
         List<Selection> read = new ArrayList<>();
         for (Tag value : entries) {
             if (!(value instanceof CompoundTag entry) || !entry.getAllKeys().equals(Set.of("id", "count"))
@@ -435,10 +446,8 @@ public final class SauceMachineEntity extends KineticBlockEntity implements Menu
         }
         if (job.progress() < job.doses() * 20) {
             if (!powered()) { waiting = isOverStressed() ? "overstressed" : "no_rotation"; return; }
-            workRemainder += workPerTick();
-            if (workRemainder >= 32) {
-                job = job.advance(workRemainder / 32); workRemainder %= 32; setChanged();
-            }
+            int progress = accrueWork();
+            if (progress > 0) job = job.advance(progress);
             waiting = "working";
         }
         if (job.progress() == job.doses() * 20) {

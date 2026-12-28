@@ -23,7 +23,8 @@ public final class SpiceRuntimeConfig {
         builder.pop();
         SPEC = builder.build();
     }
-    private static volatile SpiceRuntimeSync.Settings remote;
+    private record Remote(net.minecraft.network.Connection connection, SpiceRuntimeSync.Settings settings) {}
+    private static volatile Remote remote;
     private SpiceRuntimeConfig() {}
     static void register() { ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, SPEC); }
     public static double hpCost(double units) {
@@ -36,8 +37,14 @@ public final class SpiceRuntimeConfig {
         return SpiceMath.movementBonus(level, amplification, movementCap());
     }
     static boolean owns(ModConfig config) { return config.getSpec() == SPEC; }
-    static void acceptRemote(SpiceRuntimeSync.Settings settings) { remote = settings; }
+    static void acceptRemote(net.minecraft.network.Connection connection, SpiceRuntimeSync.Settings settings) {
+        if (connection.isConnected()) remote = new Remote(connection, settings);
+    }
     static void clearRemote() { remote = null; }
+    static void clearRemote(net.minecraft.network.Connection connection) {
+        var previous = remote;
+        if (previous != null && (previous.connection() == connection || !previous.connection().isConnected())) remote = null;
+    }
     static SpiceRuntimeSync.Settings localSettings() {
         return new SpiceRuntimeSync.Settings(SPEC.isLoaded() ? HP_PER_UNIT.get() : 4,
                 SPEC.isLoaded() ? HP_CAP.get() : 8, SPEC.isLoaded() ? MINING_CAP.get() : .40,
@@ -45,7 +52,8 @@ public final class SpiceRuntimeConfig {
     }
     private static SpiceRuntimeSync.Settings settings() {
         var mirror = remote;
-        return net.minecraftforge.fml.util.thread.EffectiveSide.get().isClient() && mirror != null ? mirror : localSettings();
+        return net.minecraftforge.fml.util.thread.EffectiveSide.get().isClient() && mirror != null && mirror.connection().isConnected()
+                ? mirror.settings() : localSettings();
     }
     public static double hpPerUnit() { return settings().hpPerUnit(); }
     public static double hpCap() { return settings().hpCap(); }

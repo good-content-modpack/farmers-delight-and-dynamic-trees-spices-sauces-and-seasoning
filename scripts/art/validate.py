@@ -4,7 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from PIL import Image
+from grid_inputs import validate_png
 
 
 project = Path(__file__).resolve().parents[2]
@@ -41,9 +41,7 @@ for name, size in expected.items():
     path = textures / f"{name}.png"
     if not path.exists():
         raise AssertionError(f"Missing texture: {path}")
-    with Image.open(path) as image:
-        if image.size != size:
-            raise AssertionError(f"Wrong size: {path}: {image.size} != {size}")
+    validate_png(path, size)
 
 references = set()
 for model in (assets / "models").rglob("*.json"):

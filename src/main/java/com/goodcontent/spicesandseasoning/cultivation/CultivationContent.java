@@ -42,6 +42,12 @@ public final class CultivationContent {
     private static final class PlantingItem extends ItemNameBlockItem {
         private final PlantKind kind;
         PlantingItem(SpicePlantBlock plant,Properties props) { super(plant,props); kind=plant.kind; }
+        @Override protected boolean canPlace(net.minecraft.world.item.context.BlockPlaceContext context,
+                                            net.minecraft.world.level.block.state.BlockState state) {
+            if (kind == PlantKind.BLACK_PEPPER
+                    && !SpicePlantBlock.rootSoil(context.getLevel().getBlockState(context.getClickedPos().below()))) return false;
+            return super.canPlace(context, state);
+        }
         @Override public void appendHoverText(ItemStack stack,net.minecraft.world.level.Level level,
             java.util.List<net.minecraft.network.chat.Component> tooltip,TooltipFlag flag) {
             super.appendHoverText(stack,level,tooltip,flag);

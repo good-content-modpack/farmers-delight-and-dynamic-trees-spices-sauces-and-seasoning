@@ -44,18 +44,27 @@ public final class PlacedFoodAdapters {
     }
     public static int remaining(BlockState state) {
         if (vanillaCandleCake(state)) return 7;
-        for(Adapter a:ADAPTERS) if(a.supports(state)) return Math.max(0,a.remaining(state));
+        for (Adapter adapter : ADAPTERS) {
+            if (adapter.supports(state)) return boundedRemaining(adapter.remaining(state));
+        }
         return 0;
     }
+    static int boundedRemaining(int reported) {
+        return PortionLedger.supportsCount(reported) ? reported : 0;
+    }
     public static boolean isSupportedItem(ItemStack stack) {
-        return com.goodcontent.spicesandseasoning.api.SpiceApi.hasServingAdapter(stack) ||
-                stack.getItem() instanceof BlockItem b && remaining(b.getBlock().defaultBlockState())>0;
+        if (stack.getItem() instanceof BlockItem block) {
+            // An item-yield declaration alone cannot override the block's ledger limit.
+            return remaining(block.getBlock().defaultBlockState()) > 0;
+        }
+        return com.goodcontent.spicesandseasoning.api.SpiceApi.hasValidServingAdapter(stack);
     }
     public static void placed(Level level,BlockPos pos,BlockState state,ItemStack item) {
         if(!(level instanceof ServerLevel server)) return;
         var data=PlacedSeasoningData.get(server); data.clear(pos);
         int count=remaining(state);
         if(count>0) SeasoningNbt.read(item).filter(d -> d.totalMb()>0).ifPresent(d -> data.put(pos,state,new PortionLedger(count,d)));
+        if (CakePrediction.cake(state)) CakePrediction.update(server,pos,data);
     }
     /** Preview never mutates the ledger; success hook alone commits exactly one portion. */
     public static ItemStack preview(Level level,BlockPos pos,BlockState state,ItemStack serving) {
@@ -76,17 +85,22 @@ public final class PlacedFoodAdapters {
         var paid=count>0 && afterCount==count-1 && (next.is(before.getBlock())
                 || vanillaCandleCake(before) && next.is(Blocks.CAKE)) ? data.find(pos,before,count) : Optional.<PortionLedger>empty();
         boolean changed=level.setBlock(pos,next,flags);
-        if (changed && level.getBlockState(pos)==next) paid.ifPresent(ledger -> {
-            // On the candle-to-bitten transition onRemove already cleared the old block's entry.
-            var remaining=ledger.consume();
-            if (remaining.isPresent()) data.put(pos,next,remaining.get()); else data.clear(pos);
-        });
+        if (changed && level.getBlockState(pos)==next) {
+            paid.ifPresent(ledger -> {
+                // On the candle-to-bitten transition onRemove already cleared the old block's entry.
+                var remaining=ledger.consume();
+                if (remaining.isPresent()) data.put(pos,next,remaining.get()); else data.clear(pos);
+            });
+            CakePrediction.update(server,pos,data);
+        }
         return changed;
     }
     public static void replaced(Level level,BlockPos pos,BlockState before,BlockState after) {
         if (before.getBlock()==after.getBlock() || !(level instanceof ServerLevel server)) return;
         if (before.is(Blocks.CAKE) && before.getValue(CakeBlock.BITES)==0 && vanillaCandleCake(after)
                 || vanillaCandleCake(before) && after.is(Blocks.CAKE) && after.getValue(CakeBlock.BITES)==0) return;
-        PlacedSeasoningData.get(server).clear(pos);
+        var data=PlacedSeasoningData.get(server);
+        data.clear(pos);
+        if (CakePrediction.cake(before)) CakePrediction.update(server,pos,data);
     }
 }

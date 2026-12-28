@@ -49,10 +49,7 @@ public final class NaturalWildObserver {
         JsonObject arm = new JsonObject();
         arm.addProperty("shipping_sha256", NaturalPermit.SHIPPING);
         String source = String.valueOf(WildSpiceFeature.class.getProtectionDomain().getCodeSource().getLocation());
-        String decoded = java.net.URLDecoder.decode(source, java.nio.charset.StandardCharsets.UTF_8);
-        String location = permit.shippingJar().toString();
-        if (!(decoded.equals("file:" + location) || decoded.contains(":" + location + "#")
-                || decoded.contains(":" + location + "!")))
+        if (!NaturalPermit.matchesCodeSource(source, permit.shippingJar()))
             throw new IOException("Runtime code source not the permit's actual shipping-SRG JAR: " + source);
         arm.addProperty("code_source", source);
         if (s.emit("arm", arm) < 0) throw new IOException("Cannot record initial arm event");
@@ -74,7 +71,7 @@ public final class NaturalWildObserver {
             // The two reservations must be disjoint; never relocate a colliding fixed cohort.
             if (spawn.x + 31 >= 104 && spawn.x - 32 <= 167 && spawn.z + 31 >= 104 && spawn.z - 32 <= 167)
                 s.ledger.invalidate("STARTUP_REMOTE_RESERVATIONS_OVERLAP");
-            for (Key key : s.statuses) if (!s.startup(key)) s.ledger.invalidate("STARTUP_STATUS_OUTSIDE_SPAWN_RESERVATION");
+            for (Key key : s.observed) if (!s.startup(key)) s.ledger.invalidate("STARTUP_OBSERVATION_OUTSIDE_SPAWN_RESERVATION");
             for (Key key : s.fulls) if (!s.startup(key) || destination(key)) s.ledger.invalidate("STARTUP_FULL_OUTSIDE_OR_COHORT_NOT_FRESH");
             s.started = true;
             JsonObject e = chunk(spawn); e.addProperty("startup_full", s.fulls.size());
@@ -144,9 +141,10 @@ public final class NaturalWildObserver {
         Session s = session; if (s == null) return; Call c = CALLS.get().peek();
         if (c == null || c.region != level) return;
         synchronized (s) {
-            c.physical = new Physical(pos.immutable(), result);
             JsonObject e = point(pos); e.addProperty("call", c.id); e.addProperty("plant", plant.kind.id);
-            e.addProperty("result", result); s.emit("physical_return", e);
+            e.addProperty("result", result);
+            long seq = s.emit("physical_return", e);
+            c.physical = seq > 0 ? new Physical(pos.immutable(), plant.kind, result, seq) : null;
         }
     }
 
@@ -166,13 +164,16 @@ public final class NaturalWildObserver {
 
     public static void after(FeaturePlaceContext<SimpleBlockConfiguration> context, WorldGenLevel level,
                              int attempt, BlockPos pos, BlockState state) {
-        Session s = session; if (s == null) return; Call c = CALLS.get().peek();
+        Session s = session; if (s == null || !(context.level() instanceof WorldGenRegion)) return;
+        Call c = CALLS.get().peek();
         synchronized (s) {
             if (!s.ledger.valid()) return;
             if (c == null || c.context != context || c.region != level) { s.ledger.invalidate("AFTER_WITHOUT_EXACT_SCOPE"); return; }
             Write w = c.write; c.write = null;
+            Physical physical = c.physical; c.physical = null;
             if (w == null || !w.pos.equals(pos) || !w.state.equals(state) || w.flags != 2 || w.depth != 512
-                    || c.physical == null || !c.physical.result || !c.physical.pos.equals(pos)
+                    || physical == null || !physical.result || !physical.pos.equals(pos) || physical.seq >= w.seq
+                    || c.qualifying && mustard(state) && physical.plant != PlantKind.MUSTARD
                     || attempt < 0 || attempt >= 12) {
                 s.ledger.invalidate("AFTER_WRITE_OR_PHYSICAL_PAIR_MISMATCH"); return;
             }
@@ -180,11 +181,11 @@ public final class NaturalWildObserver {
             e.addProperty("write_seq", w.seq); e.add("state", state(state));
             boolean committed = w.result && w.matches;
             e.addProperty("committed", committed); long seq = s.emit("wild_after", e);
-            if (committed && c.qualifying && mustard(state)) {
+            if (seq > 0 && committed && c.qualifying && mustard(state)) {
                 Key target = key(c.region.getLevel(), new ChunkPos(pos));
                 if (destination(target)) {
                     Placement p = new Placement(c.id, seq, state(state));
-                    if (s.placements.putIfAbsent(pos.immutable(), p) != null) s.ledger.invalidate("AMBIGUOUS_DUPLICATE_COMMITTED_POSITION");
+                    if (c.commits.putIfAbsent(pos.immutable(), p) != null) s.ledger.invalidate("AMBIGUOUS_DUPLICATE_COMMITTED_POSITION");
                 }
             }
         }
@@ -197,7 +198,10 @@ public final class NaturalWildObserver {
             if (c == null) { if (s.ledger.valid()) s.ledger.invalidate("WILD_RETURN_WITHOUT_HEAD"); return; }
             if (c.context != context) { s.ledger.invalidate("WILD_SCOPE_STACK_MISMATCH"); return; }
             calls.pop(); s.openCalls--;
-            JsonObject e = new JsonObject(); e.addProperty("call", c.id); e.addProperty("result", result); s.emit("wild_return", e);
+            JsonObject e = new JsonObject(); e.addProperty("call", c.id); e.addProperty("result", result);
+            if (s.emit("wild_return", e) > 0 && result) c.commits.forEach((pos, placement) -> {
+                if (s.placements.putIfAbsent(pos, placement) != null) s.ledger.invalidate("AMBIGUOUS_DUPLICATE_COMMITTED_POSITION");
+            });
             if (calls.isEmpty()) CALLS.remove();
         }
     }
@@ -218,9 +222,15 @@ public final class NaturalWildObserver {
             JsonObject e = chunk(chunk.getPos()); e.addProperty("dimension", key.dimension);
             e.addProperty("new", event.isNewChunk()); e.addProperty("status", chunk.getStatus().toString());
             e.addProperty("game_time", level.getGameTime());
-            if (!event.isNewChunk()) { s.emit("load_existing", e); return; }
-            if (!s.fulls.add(key)) { s.ledger.invalidate("DUPLICATE_FIRST_NEW_FULL"); return; }
-            s.statuses.add(key); s.checkPosition(key);
+            s.checkPosition(key);
+            if (!event.isNewChunk()) {
+                if (s.pending.contains(key) && !s.fulls.contains(key)) s.ledger.invalidate("PENDING_DESTINATION_ALREADY_FULL");
+                s.existing.add(key);
+                s.emit("load_existing", e);
+                return;
+            }
+            if (s.existing.contains(key) || !s.fulls.add(key)) { s.ledger.invalidate("DUPLICATE_OR_PREEXISTING_FIRST_NEW_FULL"); return; }
+            s.statuses.add(key);
             boolean remote = s.started && destination(key);
             if (remote && !s.pending.contains(key)) s.ledger.invalidate("UNREQUESTED_REMOTE_FULL");
             if (s.fulls.size() > 1280 || s.fulls.stream().filter(NaturalWildObserver::destination).count() > 256)
@@ -259,11 +269,12 @@ public final class NaturalWildObserver {
         synchronized (s) {
             Key k = key(level, pos);
             if (!level.getServer().isSameThread() || !s.started || !destination(k)
-                    || s.pending.size() >= 4 || s.held.size() >= 64 || s.fulls.contains(k)
+                    || s.pending.size() >= 4 || s.held.size() >= 64 || s.fulls.contains(k) || s.existing.contains(k)
                     || s.held.contains(k) || !s.ledger.valid()) { s.ledger.invalidate("REQUEST_ADMISSION"); return false; }
+            JsonObject e = chunk(pos); e.addProperty("pending", s.pending.size() + 1); e.addProperty("held", s.held.size() + 1);
+            if (s.emit("request", e) < 0) return false; // Never take ownership of an unaudited native ticket.
             s.pending.add(k); s.held.add(k);
-            JsonObject e = chunk(pos); e.addProperty("pending", s.pending.size()); e.addProperty("held", s.held.size());
-            s.emit("request", e); return true;
+            return true;
         }
     }
     static boolean completed(ServerLevel level, ChunkPos pos) {
@@ -310,11 +321,12 @@ public final class NaturalWildObserver {
     @SuppressWarnings({"rawtypes", "unchecked"}) private static String property(Property p, Comparable v) { return p.getName(v); }
 
     private record Key(String dimension, int x, int z) {}
-    private record Physical(BlockPos pos, boolean result) {}
+    private record Physical(BlockPos pos, PlantKind plant, boolean result, long seq) {}
     private record Write(BlockPos pos, BlockState state, int flags, int depth, boolean result, boolean matches, long seq) {}
     private record Placement(long call, long afterSeq, JsonObject state) {}
     private static final class Call {
         final long id; final Object context; final WorldGenRegion region; final String configured; final boolean qualifying;
+        final Map<BlockPos, Placement> commits = new HashMap<>();
         Physical physical; Write write;
         Call(long id, Object context, WorldGenRegion region, String configured, boolean qualifying) {
             this.id = id; this.context = context; this.region = region; this.configured = configured; this.qualifying = qualifying;
@@ -322,7 +334,8 @@ public final class NaturalWildObserver {
     }
     private static final class Session {
         final NaturalPermit permit; final ObserverLedger ledger = new ObserverLedger();
-        final Set<Key> statuses = new HashSet<>(), fulls = new HashSet<>(), pending = new HashSet<>(), held = new HashSet<>(), completed = new HashSet<>();
+        final Set<Key> statuses = new HashSet<>(), fulls = new HashSet<>(), existing = new HashSet<>(), observed = new HashSet<>();
+        final Set<Key> pending = new HashSet<>(), held = new HashSet<>(), completed = new HashSet<>();
         final Map<BlockPos, Placement> placements = new HashMap<>();
         final IdentityHashMap<Object, IdentityHashMap<Object, List<String>>> identities = new IdentityHashMap<>();
         Object registry, server; ChunkPos spawn; boolean started; int openCalls, pairedCrops;
@@ -342,8 +355,9 @@ public final class NaturalWildObserver {
         boolean startup(Key key) { return spawn != null && key.dimension.equals("minecraft:overworld")
                 && key.x >= spawn.x - 32 && key.x <= spawn.x + 31 && key.z >= spawn.z - 32 && key.z <= spawn.z + 31; }
         void checkPosition(Key key) {
-            if (!key.dimension.equals("minecraft:overworld") || statuses.size() > 8192) ledger.invalidate("DIMENSION_OR_STATUS_LIMIT");
-            if (!started) { if (statuses.size() > 4096) ledger.invalidate("STARTUP_STATUS_LIMIT"); return; }
+            observed.add(key);
+            if (!key.dimension.equals("minecraft:overworld") || observed.size() > 8192) ledger.invalidate("DIMENSION_OR_STATUS_LIMIT");
+            if (!started) { if (observed.size() > 4096) ledger.invalidate("STARTUP_STATUS_LIMIT"); return; }
             boolean remote = key.x >= 104 && key.x <= 167 && key.z >= 104 && key.z <= 167;
             if (!startup(key) && !remote) ledger.invalidate("STATUS_OUTSIDE_FIXED_RESERVATIONS");
             // Each checked reservation is exactly64x64; disjointness was checked at begin.

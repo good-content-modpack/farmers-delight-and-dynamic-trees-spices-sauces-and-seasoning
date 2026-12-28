@@ -11,6 +11,7 @@ if __name__ == "__main__":
     parser.add_argument("plate", type=Path)
     parser.add_argument("controls", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--sauce-machine", action="store_true", help="preserve the existing Create machine background")
     arguments = parser.parse_args()
 
     plate = Image.open(arguments.plate).convert("RGBA").resize((176, 166), Image.Resampling.NEAREST)
@@ -27,8 +28,13 @@ if __name__ == "__main__":
             plate.paste(slot, (8 + 18 * column, top))
     for column in range(9):
         plate.paste(slot, (8 + 18 * column, 142))
-    for left in (8, 152):
-        plate.paste(tank, (left, 17))
+    if arguments.sauce_machine:
+        plate.paste(tank, (152, 17))
+    else:
+        # Slot backgrounds extend one pixel around the menu's two lower 16x16 contents.
+        for left in (106, 142):
+            plate.paste(slot, (left - 1, 50))
+    plate.paste(tank, (8, 17))
     plate.paste(arrow, (104, 25))
     arguments.output.parent.mkdir(parents=True, exist_ok=True)
     plate.save(arguments.output)

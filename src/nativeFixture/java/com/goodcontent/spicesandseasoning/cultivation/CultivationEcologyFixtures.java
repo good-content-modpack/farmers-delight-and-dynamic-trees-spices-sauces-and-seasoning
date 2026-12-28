@@ -39,7 +39,12 @@ final class CultivationEcologyFixtures {
             l.setBlock(p.offset(x,y,z),(Math.abs(x)==2||Math.abs(z)==2||y==-1||y==3?Blocks.STONE:Blocks.AIR).defaultBlockState(),3);
         l.setBlock(p.below(),Blocks.DIRT.defaultBlockState(),3);
         l.setBlock(p.west().below(2),Blocks.STONE.defaultBlockState(),3);
-        l.setBlock(p.west().below(),Blocks.WATER.defaultBlockState(),3);
+        var water = kind == PlantKind.BLACK_PEPPER ? Blocks.STONE_STAIRS.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.StairBlock.FACING, Direction.EAST)
+                .setValue(net.minecraft.world.level.block.StairBlock.HALF, net.minecraft.world.level.block.state.properties.Half.BOTTOM)
+                .setValue(net.minecraft.world.level.block.StairBlock.SHAPE, net.minecraft.world.level.block.state.properties.StairsShape.STRAIGHT)
+                .setValue(net.minecraft.world.level.block.StairBlock.WATERLOGGED, true) : Blocks.WATER.defaultBlockState();
+        l.setBlock(p.west().below(),water,3);
         l.setBlock(p.east(),Blocks.OAK_LOG.defaultBlockState(),3);
         l.setBlock(p.north().below(),Blocks.DIRT.defaultBlockState(),3);
         l.setBlock(p.above(2),Blocks.STONE.defaultBlockState(),3);

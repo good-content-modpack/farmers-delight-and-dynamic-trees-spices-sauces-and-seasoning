@@ -20,6 +20,14 @@ class PaidBatchProfileTest {
         assertEquals(root, SauceComposition.read(original.save()).orElseThrow().roots().get("chilli"));
     }
 
+    @Test void largeAdvanceSaturatesBeforeAdditionCanOverflow() {
+        int end = ReservedSauceBatch.DURATION;
+        assertEquals(end, ReservedSauceBatch.advanceProgress(1, Integer.MAX_VALUE));
+        assertEquals(end, ReservedSauceBatch.advanceProgress(end - 1, 1));
+        assertEquals(4, ReservedSauceBatch.advanceProgress(1, 3));
+        assertThrows(IllegalArgumentException.class, () -> ReservedSauceBatch.advanceProgress(1, -1));
+    }
+
     @Test void onlyExactNativeEmptySlotCanBeRepresentedWithoutAPaidItem() {
         var empty = new CompoundTag(); empty.putString("id", "minecraft:air"); empty.putByte("Count", (byte) 0);
         assertTrue(ReservedSauceBatch.canonicalEmpty(empty));

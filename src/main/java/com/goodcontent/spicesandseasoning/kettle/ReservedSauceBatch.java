@@ -49,9 +49,12 @@ public record ReservedSauceBatch(List<ItemStack> ingredients, ItemStack bottles,
     @Override public List<ItemStack> ingredients() { return ingredients.stream().map(ItemStack::copy).toList(); }
     @Override public ItemStack bottles() { return bottles.copy(); }
     public ReservedSauceBatch advance(int delta) {
-        if (delta < 0) throw new IllegalArgumentException("Negative progress");
-        int next = Math.min(DURATION, progress + delta);
+        int next = advanceProgress(progress, delta);
         return new ReservedSauceBatch(ingredients, bottles, waterMb, composition, paidSlots, next, next == DURATION);
+    }
+    static int advanceProgress(int progress, int delta) {
+        if (delta < 0) throw new IllegalArgumentException("Negative progress");
+        return progress + Math.min(delta, DURATION - progress);
     }
     public ItemStack products() {
         if (!finished) throw new IllegalStateException("Unfinished batch");

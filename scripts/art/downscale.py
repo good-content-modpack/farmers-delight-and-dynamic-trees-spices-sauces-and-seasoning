@@ -6,7 +6,13 @@ from pathlib import Path
 from PIL import Image
 
 
+def validate_parameters(size, coverage):
+    if type(size) is not int or size < 3: raise ValueError('Sprite size must leave a positive area inside the two-pixel border')
+    if type(coverage) is not int or not 1 <= coverage <= 255: raise ValueError('Alpha coverage must be an integer in 1–255')
+
+
 def downscale_image(image: Image.Image, target: Path, size: int, coverage: int) -> None:
+    validate_parameters(size, coverage)
     image = image.convert("RGBA")
     alpha = image.getchannel("A").point(lambda value: 255 if value >= coverage else 0)
     bounds = alpha.getbbox()
@@ -16,6 +22,8 @@ def downscale_image(image: Image.Image, target: Path, size: int, coverage: int) 
     image.putalpha(alpha)
     image = image.crop(bounds)
     image.thumbnail((size - 2, size - 2), Image.Resampling.NEAREST)
+    if image.getchannel('A').getbbox() is None:
+        raise ValueError(f'No visible pixels after sampling {target}')
     canvas = Image.new("RGBA", (size, size))
     canvas.alpha_composite(image, ((size - image.width) // 2, (size - image.height) // 2))
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -23,7 +31,9 @@ def downscale_image(image: Image.Image, target: Path, size: int, coverage: int) 
 
 
 def downscale(source: Path, target: Path, size: int, coverage: int) -> None:
-    downscale_image(Image.open(source), target, size, coverage)
+    validate_parameters(size, coverage)
+    with Image.open(source) as image:
+        downscale_image(image, target, size, coverage)
 
 
 if __name__ == "__main__":

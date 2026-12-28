@@ -79,7 +79,8 @@ public final class RecipeInference {
     public static Status status() { return serverSnapshot.status(); }
     public static Status status(boolean clientSide) { return snapshotState(clientSide).status(); }
     public static List<String> diagnostics() { return serverSnapshot.status().diagnostics(); }
-    public static void clear() { serverSnapshot=Snapshot.empty(); clientSnapshot=Snapshot.empty(); }
+    public static void clearServer() { serverSnapshot=Snapshot.empty(); }
+    public static void clearClient() { clientSnapshot=Snapshot.empty(); }
     public static void rebuild(MinecraftServer server) { rebuild(server.getRecipeManager(),server.registryAccess(),false); }
     private static boolean culinary(ItemStack stack) {
         var id=ForgeRegistries.ITEMS.getKey(stack.getItem());
@@ -92,10 +93,14 @@ public final class RecipeInference {
         return stack.isEdible() || com.goodcontent.spicesandseasoning.seasoning.PlacedFoodAdapters.isSupportedItem(stack);
     }
     public static void rebuildClient(RecipeManager manager,net.minecraft.core.RegistryAccess registry) { rebuild(manager,registry,true); }
-    private static synchronized void rebuild(RecipeManager manager,net.minecraft.core.RegistryAccess registry,boolean client) {
+    static Map<String,Double> preparationAnchors(Map<String, SpiceCatalog.IngredientEquivalent> preparations) {
         Map<String,Double> roots = new TreeMap<>();
-        SpiceCatalog.preparations().forEach((id,equivalent) -> roots.put(id,equivalent.units()));
-        NON_CULINARY.forEach(id -> roots.put("spices_and_seasoning:"+id,0D));
+        preparations.forEach((id,equivalent) -> roots.put(id,equivalent.units()));
+        NON_CULINARY.forEach(id -> roots.putIfAbsent("spices_and_seasoning:"+id,0D));
+        return roots;
+    }
+    private static synchronized void rebuild(RecipeManager manager,net.minecraft.core.RegistryAccess registry,boolean client) {
+        var roots = preparationAnchors(SpiceCatalog.preparations());
         List<RecipeGraph.Route> routes = new ArrayList<>(); List<String> skipped = new ArrayList<>();
         List<ResultFailure> resultFailures=new ArrayList<>(); Set<String> culinaryIds=new HashSet<>();
         for(String id:roots.keySet()) if(ForgeRegistries.ITEMS.containsKey(new net.minecraft.resources.ResourceLocation(id))) culinaryIds.add(id);

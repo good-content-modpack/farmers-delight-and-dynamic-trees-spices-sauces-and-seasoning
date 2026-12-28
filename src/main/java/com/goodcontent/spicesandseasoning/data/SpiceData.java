@@ -7,6 +7,7 @@ import com.google.gson.JsonElement;
 import com.mojang.logging.LogUtils;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
 import net.minecraft.util.profiling.ProfilerFiller;
@@ -29,6 +30,7 @@ public final class SpiceData {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(SpiceCatalog.MOD_ID, "profiles"), () -> "1", "1"::equals, "1"::equals);
+    private static final ResourceActivation<ResourceManager,ProfilePacket> ACTIVATIONS = new ResourceActivation<>();
     private static boolean registered;
     private SpiceData() {}
     public static synchronized void register() {
@@ -39,9 +41,24 @@ public final class SpiceData {
                 .consumerMainThread(ProfilePacket::handle).add();
         MinecraftForge.EVENT_BUS.addListener(SpiceData::addReloadListener);
         MinecraftForge.EVENT_BUS.addListener(SpiceData::sync);
+        MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.event.server.ServerStartedEvent event) -> publish(event.getServer()));
+        MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.event.server.ServerStoppedEvent event) -> {
+            ACTIVATIONS.clear();
+            SpiceCatalog.resetDefaults();
+        });
+    }
+    private static void publish(MinecraftServer server) {
+        if (!server.isSameThread()) throw new IllegalStateException("Spice profile activation is not on the server thread");
+        var candidate = ACTIVATIONS.consume(server.getResourceManager());
+        if (candidate == null) return;
+        SpiceCatalog.configureProfiles(candidate.roots,candidate.preparations);
+        MinecraftForge.EVENT_BUS.post(new SpiceProfilesReloadedEvent(server));
+        LOGGER.info("Activated {} validated Spice roots and {} ingredient profiles", candidate.roots.size(),candidate.preparations.size());
     }
     private static void addReloadListener(AddReloadListenerEvent event) { event.addListener(new Reload()); }
     private static void sync(OnDatapackSyncEvent event) {
+        // Forge sends this after active resource replacement, and before its recipe packet.
+        publish(event.getPlayerList().getServer());
         ProfilePacket packet = new ProfilePacket(SpiceCatalog.roots(), SpiceCatalog.preparations());
         if (event.getPlayer() == null) CHANNEL.send(PacketDistributor.ALL.noArg(), packet);
         else CHANNEL.send(PacketDistributor.PLAYER.with(event::getPlayer), packet);
@@ -57,9 +74,7 @@ public final class SpiceData {
                 roots.putAll(document.roots());
                 forms.putAll(document.preparations());
             }
-            SpiceCatalog.configureProfiles(roots, forms);
-            MinecraftForge.EVENT_BUS.post(new SpiceProfilesReloadedEvent());
-            LOGGER.info("Loaded {} validated Spice roots and {} ingredient profiles", SpiceCatalog.roots().size(), SpiceCatalog.preparations().size());
+            ACTIVATIONS.stage(manager,new ProfilePacket(SpiceCatalog.validateRoots(roots),SpiceCatalog.validatePreparations(forms)));
         }
     }
     private record ProfilePacket(Map<String, Double> roots, Map<String, SpiceCatalog.IngredientEquivalent> preparations) {
@@ -92,13 +107,19 @@ public final class SpiceData {
                 var profile = new SpiceCatalog.IngredientEquivalent(buffer.readUtf(80), buffer.readDouble());
                 if (forms.put(key, profile) != null) throw new IllegalArgumentException("Duplicate Spice preparation packet entry");
             }
-            SpiceCatalog.validatePreparations(forms);
-            return new ProfilePacket(roots, forms);
+            return new ProfilePacket(SpiceCatalog.validateRoots(roots),SpiceCatalog.validatePreparations(forms));
         }
         private static void handle(ProfilePacket packet, Supplier<NetworkEvent.Context> context) {
-            SpiceCatalog.configureProfiles(packet.roots, packet.preparations);
-            MinecraftForge.EVENT_BUS.post(new SpiceProfilesReloadedEvent());
-            context.get().setPacketHandled(true);
+            var ctx = context.get();
+            var connection = ctx.getNetworkManager();
+            if (connection.isConnected()) {
+                if (ResourceActivation.mayPublishRemote(connection.isMemoryConnection(),true))
+                    SpiceCatalog.configureProfiles(packet.roots,packet.preparations);
+                // In an integrated game these are the server's static tables; a delayed
+                // local packet may invalidate UI, but must never publish them again.
+                MinecraftForge.EVENT_BUS.post(new SpiceProfilesReloadedEvent(null));
+            }
+            ctx.setPacketHandled(true);
         }
     }
 }

@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
 """Synthetic protocol tests ONLY. No MC classes, game process, or generated native world."""
 import copy
+from contextlib import redirect_stdout
 import gzip
+import io
 import hashlib
 import json
 import os
 from pathlib import Path
 import struct
+import sys
 import tempfile
 import unittest
+from unittest.mock import patch
+from urllib.parse import quote
 import uuid
 import zlib
 import check_natural_wild_receipt as c
@@ -42,18 +47,19 @@ def nbt(value):
     t,b=payload(value);return named(t,'',b)
 
 class Fixture:
-    def __init__(self, base):
+    def __init__(self, base, jar=JAR):
+        self.jar = jar
         self.receipt = base/'receipt';self.receipt.mkdir()
         self.world = base/'synthetic-not-a-game-world';self.world.mkdir()
         (self.world/'region').mkdir()
         self.attempt = str(uuid.uuid4())
         for d in (self.receipt,self.world):(d/'.natural-owner').write_text(self.attempt+'\n')
-        self.manifest = dict(c.FIXED,attempt=self.attempt,world=str(self.world),shipping_jar=str(JAR))
+        self.manifest = dict(c.FIXED,attempt=self.attempt,world=str(self.world),shipping_jar=str(jar))
         (self.receipt/'manifest.json').write_text(json.dumps(self.manifest))
         self.mh=c.sha(self.receipt/'manifest.json');self.events=[]
         self.p=(2048,64,2048)
         self.soil={'name':'minecraft:grass_block','properties':{'snowy':'false'}}
-        self.add('arm',shipping_sha256=c.SHIPPING,code_source='file:'+str(JAR))
+        self.add('arm',shipping_sha256=c.SHIPPING,code_source=jar.as_uri())
         self.add('status',cx=0,cz=0,dimension='minecraft:overworld',status='minecraft:empty',path='schedule')
         self.add('status',cx=0,cz=0,dimension='minecraft:overworld',status='minecraft:features',path='generate')
         self.add('measurement_begin',cx=0,cz=0,startup_full=0,startup_status=1)
@@ -72,10 +78,10 @@ class Fixture:
         e=dict(seq=len(self.events)+1,kind=kind,attempt=self.attempt,manifest_sha256=self.mh,**kwargs)
         self.events.append(e);return e['seq']
     def event(self,kind):return next(e for e in self.events if e['kind']==kind)
-    def write_serialized_artifacts(self):
+    def write_serialized_artifacts(self, second_crop=False):
         # Native-shaped bytes built independently of the reader, not produced by MC.
         air={'Name':'minecraft:air'}; crop={'Name':c.CROP['name'],'Properties':c.CROP['properties']}
-        words=[0]*256;words[0]=1 # y64 is localY0,x0,z0; 4bits/nonspanning index1.
+        words=[0]*256;words[0]=17 if second_crop else 1 # 4-bit indexes at x0 and optionally x1.
         palette=[air,crop]
         body={'xPos':128,'zPos':128,'Status':'minecraft:full','sections':[
             {'Y':(1,struct.pack('>b',3)),'block_states':{'palette':[{'Name':self.soil['name'],'Properties':self.soil['properties']}] }},
@@ -95,7 +101,7 @@ class Fixture:
                  full_positions=sum(e['kind']=='full' for e in self.events),open_calls=0,pending=0,held=0,
                  paired_crops=sum(e['kind']=='full_crop' and e['paired'] for e in self.events),measurement_started=True)
         (self.receipt/'observer-raw.json').write_text(json.dumps(raw))
-        inputs={str(JAR):c.sha(JAR)}
+        inputs={str(self.jar):c.sha(self.jar)}
         root=dict(schema='bsf-natural-root-final-v1',attempt=self.attempt,manifest_sha256=self.mh,
                   source_inputs_stable=True,runtime_jar_verified=True,sidecar_only=True,no_gametest=True,no_players=True,
                   clean_shutdown=True,fixture_no_world_mutation=True,startup_trace_complete=True,no_late_events=True,
@@ -106,10 +112,130 @@ class Fixture:
                   mca_sha256={str(self.mca):c.sha(self.mca)})
         (self.receipt/'root-final.json').write_text(json.dumps(root))
 
+class PureReceiptControls(unittest.TestCase):
+    """Exercise protocol logic without substituting anything for the historical binary tests below."""
+    def setUp(self):
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory(prefix='natural-receipt-control-')))
+        jar = directory/'test provider+.jar'
+        jar.write_bytes(b'inert synthetic unit input, no Java content')
+        digest = c.sha(jar)
+        self.enterContext(patch.object(c, 'SHIPPING', digest))
+        self.enterContext(patch.object(c, 'FIXED', dict(c.FIXED, shipping_sha256=digest)))
+        self.f = Fixture(directory, jar)
+        self.f.flush()
+
+    def insert(self, kind, **fields):
+        return dict(kind=kind, seq=max(e['seq'] for e in self.f.events)+1, attempt=self.f.attempt,
+                    manifest_sha256=self.f.mh, **fields)
+
+    def reindex(self):
+        indexes = {record['seq']: n for n, record in enumerate(self.f.events, 1)}
+        for n, record in enumerate(self.f.events, 1):
+            for key in ('full_seq', 'write_seq', 'after_seq'):
+                if key in record and record[key]: record[key] = indexes[record[key]]
+            record['seq'] = n
+        self.f.flush()
+
+    def check(self):
+        return c.check(self.f.receipt, self.f.mh)
+
+    def test_exact_encoded_file_and_forge_union_and_no_fragment_alias(self):
+        arm = self.f.event('arm')
+        for source in (self.f.jar.as_uri(), 'jar:' + self.f.jar.as_uri() + '!/',
+                       'union:' + quote(str(self.f.jar), safe='/') + '%2312!/'):
+            arm['code_source'] = source
+            self.f.flush()
+            self.assertEqual(len(self.check()['matched']), 1)
+        arm['code_source'] = 'file:/wrong.jar#file:' + str(self.f.jar) + '!'
+        self.f.flush()
+        with self.assertRaises(c.Invalid): self.check()
+
+    def test_stale_write_cannot_be_paired(self):
+        write = self.f.event('write_return')
+        newer = dict(write, seq=len(self.f.events)+1, result=False, post_matches=False)
+        self.f.events.insert(self.f.events.index(write)+1, newer)
+        self.reindex()
+        with self.assertRaisesRegex(c.Invalid, 'current native pair'): self.check()
+
+    def test_failed_attempt_still_consumes_its_physical_observation(self):
+        write = self.f.event('write_return')
+        after = self.f.event('wild_after')
+        failed_write = dict(write, seq=len(self.f.events)+1, result=False, post_matches=False)
+        failed_after = dict(after, seq=len(self.f.events)+2, write_seq=failed_write['seq'], committed=False)
+        offset = self.f.events.index(write)
+        self.f.events[offset:offset] = [failed_write, failed_after]
+        self.reindex()
+        with self.assertRaisesRegex(c.Invalid, 'current native pair'): self.check()
+
+    def test_wrong_plant_and_false_pair_are_each_rejected(self):
+        physical = self.f.event('physical_return')
+        physical['plant'] = 'ginger'; self.f.flush()
+        with self.assertRaisesRegex(c.Invalid, 'wrong physical plant'): self.check()
+        physical['plant'] = 'mustard'
+        self.f.event('full_crop')['paired'] = False; self.f.flush()
+        with self.assertRaisesRegex(c.Invalid, 'pairing differs'): self.check()
+
+    def test_unattributed_crop_cannot_hide_known_position(self):
+        self.f.event('full_crop').update(call=0, after_seq=0, paired=False)
+        self.f.flush()
+        with self.assertRaisesRegex(c.Invalid, 'chronology/identity'): self.check()
+
+    def test_crop_scan_cannot_observe_placement_after_full(self):
+        full = self.f.event('full')
+        self.f.events.remove(full)
+        self.f.events.insert(self.f.events.index(self.f.event('wild_head')), full)
+        self.reindex()
+        with self.assertRaisesRegex(c.Invalid, 'contiguous'): self.check()
+
+    def test_existing_load_is_only_valid_after_recorded_first_full(self):
+        load = self.insert('load_existing', cx=128, cz=128, dimension='minecraft:overworld',
+                           status='minecraft:full', new=False, game_time=13)
+        full = self.f.event('full')
+        self.f.events.insert(self.f.events.index(full), load)
+        self.reindex()
+        with self.assertRaisesRegex(c.Invalid, 'pending freshness'): self.check()
+        self.f.events.remove(load)
+        self.f.events.append(load)
+        self.reindex()
+        self.assertEqual(len(self.check()['matched']), 1)
+        self.f.events.remove(load)
+        self.f.events.insert(self.f.events.index(self.f.event('measurement_begin')), load)
+        self.reindex()
+        with self.assertRaisesRegex(c.Invalid, 'startup outside'): self.check()
+
+    def test_one_region_digest_and_one_decode_for_two_matching_crops(self):
+        self.f.write_serialized_artifacts(second_crop=True)
+        first = self.f.event('full_crop')
+        second = dict(first, x=first['x']+1)
+        digest = c.sha(self.f.mca)
+        with patch.object(c, 'sha', wraps=c.sha) as hash_calls, patch.object(c, 'anvil', wraps=c.anvil) as decodes:
+            matches = c.saved_matches(self.f.world, [first, second], {str(self.f.mca):digest})
+            self.assertEqual(len(matches), 2)
+            hash_calls.assert_called_once_with(self.f.mca)
+            decodes.assert_called_once()
+        with self.assertRaisesRegex(c.Invalid, 'closed MCA hash'):
+            c.saved_matches(self.f.world, [first, second], {str(self.f.mca):'0'*64})
+
+    def test_cli_reports_invalid_for_bad_hash_mapping_gzip_and_deep_input(self):
+        root = self.f.receipt/'root-final.json'
+        baseline = root.read_text()
+        cli = ['check_natural_wild_receipt.py', str(self.f.receipt), '--manifest-sha256', self.f.mh]
+        wrong = json.loads(baseline)
+        wrong.update(input_pre=['data'], input_post=['data'])
+        root.write_text(json.dumps(wrong))
+        records = [(root, json.dumps(wrong)), (root, '['*2500 + '1' + ']'*2500), (self.f.world/'level.dat', 'bad gzip')]
+        for path, content in records:
+            root.write_text(baseline)
+            path.write_text(content)
+            out = io.StringIO()
+            with patch.object(sys, 'argv', cli), redirect_stdout(out):
+                self.assertEqual(c.main(), 1)
+            self.assertEqual(json.loads(out.getvalue())['outcome'], 'INVALID')
+
+
 class ProtocolTests(unittest.TestCase):
     def setUp(self):
-        base=Path(os.environ.get('TMPDIR','/home/dev/.tmp'));base.mkdir(exist_ok=True)
-        self.temp=tempfile.TemporaryDirectory(prefix='natural-synthetic-protocol-',dir=base)
+        self.temp=tempfile.TemporaryDirectory(prefix='natural-synthetic-protocol-')
         self.f=Fixture(Path(self.temp.name));self.f.flush()
     def tearDown(self):self.temp.cleanup()
     def reject(self):

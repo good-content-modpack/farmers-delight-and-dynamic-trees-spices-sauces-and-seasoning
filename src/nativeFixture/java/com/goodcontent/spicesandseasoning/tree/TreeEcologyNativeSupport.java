@@ -337,7 +337,10 @@ final class TreeEcologyNativeSupport {
     }
     private static java.util.Map<BlockPos, Integer> cloveSitesAround(GameTestHelper h, BlockPos root) {
         var sites = new java.util.LinkedHashMap<BlockPos, Integer>();
-        for (BlockPos p : BlockPos.betweenClosed(root.offset(-8, 1, -8), root.offset(8, 24, 8))) {
+        var min = new BlockPos(Math.max(0, root.getX()-8), Math.max(0, root.getY()+1), Math.max(0, root.getZ()-8));
+        var max = new BlockPos(Math.min(63, root.getX()+8), Math.min(TEMPLATE_HEIGHT-1, root.getY()+24), Math.min(63, root.getZ()+8));
+        if (min.getX() > max.getX() || min.getY() > max.getY() || min.getZ() > max.getZ()) return sites;
+        for (BlockPos p : BlockPos.betweenClosed(min, max)) {
             var state = h.getBlockState(p);
             if (state.getBlock() instanceof CloveFruitBlock fruit) sites.put(p.immutable(), fruit.getAge(state));
         }

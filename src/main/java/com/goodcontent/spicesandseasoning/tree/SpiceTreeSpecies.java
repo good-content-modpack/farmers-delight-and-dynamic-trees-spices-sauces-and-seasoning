@@ -27,9 +27,9 @@ public class SpiceTreeSpecies extends Species {
         return physical(level, pos) && SeasonalGrowth.fertile(level, pos, getRegistryName().getPath() + "_sapling");
     }
     @Override public float seasonalGrowthFactor(com.ferreusveritas.dynamictrees.util.LevelContext context, BlockPos pos) {
-        // DT queries this at opaque root soil. Physical eligibility belongs to grow's treePos,
-        // not the soil's intrinsically dark interior; keep this hook strictly seasonal.
-        return context.level() != null && SeasonalGrowth.fertile(context.level(), pos, getRegistryName().getPath() + "_sapling") ? 1.0F : 0.0F;
+        // DT calls at the root soil; the seasonal shelter reach starts at the trunk,
+        // matching grow's treePos rather than the opaque soil below it.
+        return context.level() != null && SeasonalGrowth.fertile(context.level(), pos.above(), getRegistryName().getPath() + "_sapling") ? 1.0F : 0.0F;
     }
     @Override public float seasonalFruitProductionFactor(com.ferreusveritas.dynamictrees.util.LevelContext context, BlockPos pos) {
         return context.level() != null && SeasonalGrowth.fertile(context.level(), pos, getRegistryName().getPath() + "_sapling") ? 1.0F : 0.0F;

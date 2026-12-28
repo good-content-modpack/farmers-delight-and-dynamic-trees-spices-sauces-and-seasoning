@@ -59,6 +59,10 @@ public final class NaturalTicketController {
             level.getChunkSource().addRegionTicket(TICKET, next, 0, next);
             if (held.size() > 64 || requested.size() > 256) { NaturalWildObserver.invalidIfArmed("CONTROLLER_OWNERSHIP_LIMIT"); stop = true; break; }
         }
+        if (stop) {
+            releaseOwnedTickets(); // Refill can fail after one or more native admissions this tick.
+            return true;
+        }
         if (core.isEmpty() && held.isEmpty() && NaturalWildObserver.neededDestinations(level).isEmpty()) stop = true;
         return stop;
     }

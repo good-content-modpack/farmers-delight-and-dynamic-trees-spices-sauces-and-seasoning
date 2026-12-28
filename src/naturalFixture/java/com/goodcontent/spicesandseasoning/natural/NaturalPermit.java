@@ -5,6 +5,9 @@ import com.google.gson.stream.JsonToken;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.StringReader;
+import java.net.URI;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -30,6 +33,24 @@ public record NaturalPermit(UUID attempt, Path receipt, Path world, Path shippin
             Map.entry("queue_events", "4096"), Map.entry("max_events", "131072"),
             Map.entry("max_event_bytes", "2048"), Map.entry("max_log_bytes", "134217728"));
 
+    static boolean matchesCodeSource(String source, Path approvedJar) {
+        try {
+            if (source.startsWith("jar:")) {
+                if (!source.endsWith("!/")) return false;
+                source = source.substring(4, source.length() - 2);
+            }
+            URI uri = URI.create(source);
+            if (uri.getRawAuthority() != null || uri.getRawQuery() != null || uri.getRawFragment() != null) return false;
+            String path = uri.getPath();
+            if (path == null) return false;
+            if ("union".equals(uri.getScheme())) {
+                var wrapper = java.util.regex.Pattern.compile("(/.+\\.jar)#[0-9]+!/?").matcher(path);
+                return wrapper.matches() && wrapper.group(1).equals(approvedJar.toString());
+            }
+            return "file".equals(uri.getScheme()) && path.equals(approvedJar.toString());
+        } catch (IllegalArgumentException malformed) { return false; }
+    }
+
     public static NaturalPermit read(Path manifest, String expectedHash, UUID expectedAttempt) throws IOException {
         if (expectedHash == null || !expectedHash.matches("[0-9a-f]{64}")) throw new IOException("Invalid manifest hash");
         Path file = canonical(manifest);
@@ -40,8 +61,7 @@ public record NaturalPermit(UUID attempt, Path receipt, Path world, Path shippin
                 || !expectedHash.equals(System.getProperty("bsf.natural.manifest_sha256"))
                 || !receipt.toString().equals(System.getProperty("bsf.natural.receipt")))
             throw new IOException("Explicit ROOT properties do not match arm arguments");
-        if (Files.size(file) > 65536 || !hash(file).equals(expectedHash)) throw new IOException("Manifest hash/size mismatch");
-        Map<String, String> fields = flatJson(Files.readString(file));
+        Map<String, String> fields = verifiedManifest(file, expectedHash);
         Map<String, String> expected = new LinkedHashMap<>(FIXED);
         for (String key : new String[]{"attempt", "world", "shipping_jar"}) {
             if (!fields.containsKey(key)) throw new IOException("Missing " + key);
@@ -58,11 +78,27 @@ public record NaturalPermit(UUID attempt, Path receipt, Path world, Path shippin
                 throw new IOException("Ownership marker mismatch");
         }
         requireFreshWorld(world);
-        for (String output : new String[]{"events.jsonl", "observer-raw.json", "root-final.json"})
-            if (Files.exists(receipt.resolve(output))) throw new IOException("Never reuse a receipt or failed attempt");
+        requireUnusedOutputs(receipt);
         Path jar = canonical(Path.of(fields.get("shipping_jar")));
         if (!hash(jar).equals(SHIPPING)) throw new IOException("Shipping JAR does not match pinned source-qualified bytes");
         return new NaturalPermit(expectedAttempt, receipt, world, jar, expectedHash);
+    }
+
+    static Map<String, String> verifiedManifest(Path file, String expectedHash) throws IOException {
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) throw new IOException("Unsafe manifest file");
+        try (InputStream input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+            byte[] bytes = input.readNBytes(65537);
+            if (bytes.length > 65536 || !java.util.HexFormat.of().formatHex(sha256().digest(bytes)).equals(expectedHash))
+                throw new IOException("Manifest hash/size mismatch");
+            return flatJson(StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString());
+        }
+    }
+
+    static void requireUnusedOutputs(Path receipt) throws IOException {
+        for (String output : new String[]{"events.jsonl", "observer-raw.json", "root-final.json"}) {
+            if (!Files.notExists(receipt.resolve(output), LinkOption.NOFOLLOW_LINKS))
+                throw new IOException("Output name occupied or unverified: " + output);
+        }
     }
 
     static void requireFreshWorld(Path world) throws IOException {
@@ -101,14 +137,17 @@ public record NaturalPermit(UUID attempt, Path receipt, Path world, Path shippin
         return result;
     }
 
+    private static MessageDigest sha256() {
+        try { return MessageDigest.getInstance("SHA-256"); }
+        catch (java.security.NoSuchAlgorithmException impossible) { throw new AssertionError(impossible); }
+    }
+
     public static String hash(Path file) throws IOException {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            try (InputStream in = Files.newInputStream(file)) {
-                byte[] buffer = new byte[65536]; int size;
-                while ((size = in.read(buffer)) >= 0) if (size > 0) digest.update(buffer, 0, size);
-            }
-            return java.util.HexFormat.of().formatHex(digest.digest());
-        } catch (java.security.NoSuchAlgorithmException impossible) { throw new AssertionError(impossible); }
+        MessageDigest digest = sha256();
+        try (InputStream in = Files.newInputStream(file)) {
+            byte[] buffer = new byte[65536]; int size;
+            while ((size = in.read(buffer)) >= 0) if (size > 0) digest.update(buffer, 0, size);
+        }
+        return java.util.HexFormat.of().formatHex(digest.digest());
     }
 }

@@ -11,7 +11,7 @@ import net.minecraftforge.registries.ForgeRegistries;
 
 /** Real in-game container: ghost ingredient buttons, saved setting and explicit waiting text. */
 public final class SauceMachineScreen extends AbstractContainerScreen<SauceMachineMenu> {
-    private static final ResourceLocation TEXTURE = new ResourceLocation("spices_and_seasoning", "textures/gui/kettle.png");
+    private static final ResourceLocation TEXTURE = new ResourceLocation("spices_and_seasoning", "textures/gui/sauce_machine.png");
     private boolean controlPress;
     public SauceMachineScreen(SauceMachineMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title); imageWidth = 176; imageHeight = 166;
@@ -19,7 +19,8 @@ public final class SauceMachineScreen extends AbstractContainerScreen<SauceMachi
     @Override protected void renderBg(GuiGraphics graphics, float partial, int mouseX, int mouseY) {
         graphics.blit(TEXTURE, leftPos, topPos, 0, 0, imageWidth, imageHeight, 176, 166);
         int max = menu.saucer() ? Math.max(1, menu.fourth())*20 : 1200;
-        graphics.fill(leftPos+105, topPos+37, leftPos+105+Math.min(58, 58*menu.progress()/max), topPos+40, 0xffb45127);
+        int barY = topPos + (menu.saucer() ? 44 : 37);
+        graphics.fill(leftPos+105, barY, leftPos+105+Math.min(58, 58*menu.progress()/max), barY+3, 0xffb45127);
         if (menu.saucer()) {
             for (int i = 1; i <= 5; i++) {
                 graphics.fill(leftPos+35+i*19, topPos+53, leftPos+51+i*19, topPos+70,
@@ -27,6 +28,8 @@ public final class SauceMachineScreen extends AbstractContainerScreen<SauceMachi
                 graphics.drawString(font, Integer.toString(i), leftPos+41+i*19, topPos+58, 0xffffffff, false);
             }
         } else {
+            int water = 52 * Math.max(0, Math.min(1000, menu.second())) / 1000;
+            if (water > 0) graphics.fill(leftPos+8, topPos+69-water, leftPos+20, topPos+69, 0xff397bcc);
             var choices = menu.selections();
             for (int i = 0; i < 6; i++) {
                 int left = leftPos+39+i%3*18, top = topPos+55+i/3*13;
@@ -34,7 +37,13 @@ public final class SauceMachineScreen extends AbstractContainerScreen<SauceMachi
                 if (i < choices.size()) {
                     var item = ForgeRegistries.ITEMS.getValue(choices.get(i).id());
                     if (item != null) graphics.renderItem(item.getDefaultInstance(), left+1, top-2);
-                    graphics.drawString(font, Integer.toString(choices.get(i).count()), left+9, top+3, 0xffffffff, true);
+                    String count = Integer.toString(choices.get(i).count());
+                    var pose = graphics.pose();
+                    pose.pushPose();
+                    try {
+                        pose.translate(0, 0, 200);
+                        graphics.drawString(font, count, left+16-font.width(count), top+3, 0xffffffff, true);
+                    } finally { pose.popPose(); }
                 } else graphics.drawString(font, "+", left+6, top+2, 0xffffffff, false);
             }
         }
