@@ -53,7 +53,15 @@ public final class SpiceRuntimeGameTests {
                 h.assertTrue(observer.hits == 1 && observer.noAttacker, "Distinct native damage source exactly once, no attacker");
                 near(h, p.getHealth(), 16, "One chilli costs four actual HP through armor/resistance");
                 near(h, p.getAbsorptionAmount(), 12, "Absorption is neither spent nor substituted for HP");
-                h.assertTrue(!SpiceRuntime.isPaying(p), "Damage scope is cleared after native hurt");
+                // The bypass now belongs to the damage source, not a player flag.
+                // Prove it does not leak into the next ordinary native hurt.
+                p.removeEffect(MobEffects.DAMAGE_RESISTANCE);
+                p.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
+                p.invulnerableTime = 0;
+                p.hurt(p.damageSources().generic(), 2.0F);
+                near(h, p.getAbsorptionAmount(), 10, "Ordinary damage spends absorption after a serving");
+                near(h, p.getHealth(), 16, "Ordinary damage no longer bypasses absorption");
+                h.assertTrue(observer.hits == 1, "Ordinary hurt must not count as another payment");
                 fixture.succeed();
             });
         });
