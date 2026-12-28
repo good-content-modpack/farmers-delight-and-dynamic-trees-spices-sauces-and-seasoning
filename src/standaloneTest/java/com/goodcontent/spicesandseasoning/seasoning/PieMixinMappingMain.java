@@ -44,7 +44,7 @@ public final class PieMixinMappingMain {
         }
         MethodNode getter=mixin.methods.stream().filter(method -> method.name.equals("spicy$cutSlice")).findFirst().orElseThrow();
         boolean captured=false;
-        for(var instruction:getter.instructions) if(instruction instanceof MethodInsnNode call && call.owner.endsWith("/ServingContext") && call.name.equals("currentOr")) captured=true;
+        for(var instruction:getter.instructions) if(instruction instanceof MethodInsnNode call && call.owner.endsWith("/ServingContext") && call.name.equals("currentOrGet") && call.desc.startsWith("(Ljava/util/function/Supplier;)")) captured=true;
         check(captured,"late native final-slice lookup uses captured pre-removal portion");
     }
     /** Portable ordinary JUnit gate; reads real compiled metadata, never initializes Minecraft. */
