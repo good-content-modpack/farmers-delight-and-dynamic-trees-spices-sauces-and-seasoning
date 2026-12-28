@@ -123,6 +123,7 @@ final class TreeEcologyNativeSupport {
         engine.updateSectionStatus(net.minecraft.core.SectionPos.of(soil), chunk.getSection(chunk.getSectionIndex(soil.getY())).hasOnlyAir());
         engine.propagateLightSources(chunk.getPos());
         engine.checkBlock(soil);
+        engine.tryScheduleUpdate();
     }
     private static String xyz(BlockPos p) { return p.getX() + " " + p.getY() + " " + p.getZ(); }
 
@@ -179,6 +180,7 @@ final class TreeEcologyNativeSupport {
         var light=h.getLevel().getChunkSource().getLightEngine();
         light.checkBlock(h.absolutePos(SOIL));
         light.checkBlock(h.absolutePos(TRUNK));
+        light.tryScheduleUpdate();
         long transitionTick = h.getTick();
         h.runAfterDelay(1, () -> awaitRootLight(h, actor, s, id, continuation, transitionTick));
     }
@@ -211,6 +213,8 @@ final class TreeEcologyNativeSupport {
                 level.getChunkSource().getLightEngine().checkBlock(root);
                 level.getChunkSource().getLightEngine().checkBlock(trunk);
             }
+            // GameTestServer can advance many ticks between threaded light batches.
+            level.getChunkSource().getLightEngine().tryScheduleUpdate();
             h.runAfterDelay(1, () -> awaitRootLight(h, actor, s, id, continuation, transitionTick));
             return;
         }

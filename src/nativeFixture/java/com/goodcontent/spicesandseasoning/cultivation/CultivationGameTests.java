@@ -151,12 +151,31 @@ public final class CultivationGameTests {
             "localItemCount",count(level,p),"interaction",interaction==null?"not_invoked":interaction.name(),"adjacent",adjacent);
         com.mojang.logging.LogUtils.getLogger().info("BSF_PEPPER_HARVEST {}",new com.google.gson.Gson().toJson(fields));
     }
+    // The default batch constructs many enclosures at once. Five ticks alone
+    // don't guarantee that the threaded light engine has processed this lamp.
+    private static void afterLamp(GameTestHelper h, BlockPos p, PlantKind kind, Runnable test) {
+        boolean torch = kind == PlantKind.WASABI || kind == PlantKind.GINGER;
+        var engine = h.getLevel().getChunkSource().getLightEngine();
+        engine.checkBlock(torch ? p.south().above() : p.above());
+        engine.tryScheduleUpdate();
+        h.runAfterDelay(5, () -> awaitLamp(h, p, torch ? 5 : 14, test));
+    }
+    private static void awaitLamp(GameTestHelper h, BlockPos p, int expected, Runnable test) {
+        var level = h.getLevel();
+        int observed = level.getBrightness(net.minecraft.world.level.LightLayer.BLOCK, p);
+        if (observed != expected && h.getTick() < 60) {
+            level.getChunkSource().getLightEngine().tryScheduleUpdate();
+            h.runAfterDelay(1, () -> awaitLamp(h, p, expected, test));
+            return;
+        }
+        check(h, observed == expected, "Fixture lamp at " + p + " expected " + expected + " but saw " + observed);
+        test.run();
+    }
     private static void growthAndHarvest(GameTestHelper h,PlantKind kind) {
         BlockPos p=setup(h,kind);
         var level=h.getLevel();
         var plant=(SpicePlantBlock)CultivationContent.block(kind.id+"_plant");
-        // Lighting engine settles through real server ticks before ordinary eligibility/bonemeal.
-        h.runAfterDelay(5,()->{
+        afterLamp(h,p,kind,()->{
             String observed=physicalReceipt(level,p,kind,"growthAndHarvest");
             check(h,plant.physicalEligible(level,p),kind+" fixture physical requirements not satisfied; "+observed);
             check(h,plant.eligible(level,p),kind+" greenhouse fertility not honored");
@@ -320,7 +339,7 @@ public final class CultivationGameTests {
     public static void nativeClimateRejectsColdAndHotGarlic(GameTestHelper h) {
         BlockPos p=setup(h,PlantKind.GARLIC);var level=h.getLevel();
         var plant=(SpicePlantBlock)CultivationContent.block("garlic_plant");
-        h.runAfterDelay(5,()->{
+        afterLamp(h,p,PlantKind.GARLIC,()->{
             String baseline=physicalReceipt(level,p,PlantKind.GARLIC,"climateBaselinePlains");
             check(h,plant.physicalEligible(level,p),"Native climate baseline physical eligibility failed; "+baseline);
             try {
