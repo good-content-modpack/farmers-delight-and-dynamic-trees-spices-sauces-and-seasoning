@@ -21,6 +21,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.living.LivingEntityUseItemEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
@@ -40,7 +41,7 @@ import java.util.function.Consumer;
 @GameTestHolder("spices_and_seasoning")
 @PrefixGameTestTemplate(false)
 public final class SpiceRuntimeGameTests {
-    @GameTest(templateNamespace = "spices_and_seasoning", template = "runtime_empty", timeoutTicks = 240)
+    @GameTest(templateNamespace = "spices_and_seasoning", template = "empty", timeoutTicks = 240)
     public static void completedIntrinsicServingBypassesMitigationAndAbsorption(GameTestHelper h) {
         withPlayer(h, fixture -> {
             var p = fixture.player;
@@ -67,7 +68,7 @@ public final class SpiceRuntimeGameTests {
         });
     }
 
-    @GameTest(templateNamespace = "spices_and_seasoning", template = "runtime_empty", timeoutTicks = 240)
+    @GameTest(templateNamespace = "spices_and_seasoning", template = "empty", timeoutTicks = 240)
     public static void cappedServingAndCancelledOrIncompleteUse(GameTestHelper h) {
         withPlayer(h, fixture -> {
             var p = fixture.player;
@@ -93,7 +94,7 @@ public final class SpiceRuntimeGameTests {
         });
     }
 
-    @GameTest(templateNamespace = "spices_and_seasoning", template = "runtime_empty", timeoutTicks = 240)
+    @GameTest(templateNamespace = "spices_and_seasoning", template = "empty", timeoutTicks = 240)
     public static void hungerSaturationSpiceEligibilityAndCreativeExclusion(GameTestHelper h) {
         withPlayer(h, fixture -> {
             var p = fixture.player;
@@ -137,7 +138,7 @@ public final class SpiceRuntimeGameTests {
         });
     }
 
-    @GameTest(templateNamespace = "spices_and_seasoning", template = "runtime_empty", timeoutTicks = 120)
+    @GameTest(templateNamespace = "spices_and_seasoning", template = "empty", timeoutTicks = 120)
     public static void legacyHighHungerCanRefuseNativeItemUseWithoutThrowing(GameTestHelper h) {
         withPlayer(h, fixture -> {
             var player = fixture.player;
@@ -165,7 +166,9 @@ public final class SpiceRuntimeGameTests {
                 DamageSource source = new DamageSource(p.level().registryAccess().registryOrThrow(Registries.DAMAGE_TYPE)
                         .getHolderOrThrow(SpiceRuntime.CONSUMPTION));
                 h.assertTrue(!p.isInvulnerableTo(source), "Real survival player is not invulnerable to the native Spice source");
-                near(h, p.getHealth(), 20, "Fresh survival fixture begins with twenty actual HP");
+                h.assertTrue(p.blockPosition().equals(h.absolutePos(Fixture.FEET)),
+                        "Survival player left the protected test cell: " + p.blockPosition());
+                near(h, p.getHealth(), 20, "Fresh survival fixture begins with twenty actual HP; last damage=" + p.getLastDamageSource());
                 checks.accept(fixture);
             });
         });
@@ -187,6 +190,7 @@ public final class SpiceRuntimeGameTests {
     }
 
     private static final class Fixture {
+        private static final BlockPos FEET = new BlockPos(8, 2, 8);
         final GameTestHelper helper;
         final ServerPlayer player;
         final Connection connection;
@@ -208,8 +212,14 @@ public final class SpiceRuntimeGameTests {
             player.server.getConnection().getConnections().add(connection);
             player.setGameMode(GameType.SURVIVAL);
             player.setNoGravity(true);
-            var pos = helper.absolutePos(new BlockPos(0, 2, 0));
-            player.setPos(pos.getX() + .5, pos.getY(), pos.getZ() + .5);
+            // The old y=2 spawn was outside runtime_empty (1x1x1). Isolate the
+            // warm-up and serving inside the native 16x16x16 empty template.
+            for (BlockPos cell : BlockPos.betweenClosed(FEET.offset(-1, -1, -1), FEET.offset(1, 2, 1))) {
+                boolean inside = cell.equals(FEET) || cell.equals(FEET.above());
+                helper.setBlock(cell, inside ? Blocks.AIR : Blocks.GLASS);
+            }
+            var pos = helper.absolutePos(FEET);
+            player.connection.teleport(pos.getX() + .5, pos.getY(), pos.getZ() + .5, 0, 0);
             player.setHealth(player.getMaxHealth());
             player.getFoodData().setFoodLevel(10); player.getFoodData().setSaturation(0);
         }
