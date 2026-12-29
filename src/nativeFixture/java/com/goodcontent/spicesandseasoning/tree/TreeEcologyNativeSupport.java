@@ -40,8 +40,9 @@ final class TreeEcologyNativeSupport {
     // Never relax the actual opaque-root/lit-trunk observation below.
     private static final int ROOT_LIGHT_DEADLINE = 400;
     // Native GameTest origin is Y=-60 in a normal terrain world, not the natural surface.
-    // Keep the original 32-high habitat above it, inside the declared 192-high test structure.
-    static final int DECK_Y = 160;
+    // The old deck at world Y=100 could be buried below terrain at Y=164.
+    // Own the full clearance in tree_ecology.nbt and retain the 32-high habitat.
+    static final int DECK_Y = 320;
     static final int TEMPLATE_HEIGHT = DECK_Y + 32;
     static final BlockPos SOIL = new BlockPos(32, DECK_Y + 2, 32);
     static final BlockPos TRUNK = SOIL.above();
