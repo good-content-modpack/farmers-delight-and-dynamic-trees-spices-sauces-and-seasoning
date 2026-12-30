@@ -362,6 +362,30 @@ public final class CultivationGameTests {
         plant.performBonemeal(level,level.random,p,state);
         check(h,level.getBlockState(p).getValue(SpicePlantBlock.AGE)==before,"Native invalid climate allowed direct automation growth; "+observed);
     }
+    private static void afterSeasonLamps(GameTestHelper h,BlockPos upper,BlockPos lower,Runnable test) {
+        h.getLevel().getChunkSource().getLightEngine().checkBlock(lower.above());
+        afterLamp(h,upper,PlantKind.CHILLI,()->awaitLamp(h,lower,14,test));
+    }
+    @GameTest(templateNamespace=MOD,template="empty",timeoutTicks=80,batch="spicy_delayed_light")
+    public static void seasonPlotsWaitForBothLateLamps(GameTestHelper h) {
+        var level=h.getLevel();
+        BlockPos upper=h.absolutePos(new BlockPos(11,11,11));
+        BlockPos lower=h.absolutePos(new BlockPos(11,5,11));
+        for(BlockPos pos:java.util.List.of(upper,lower)) {
+            level.setBlock(pos,Blocks.AIR.defaultBlockState(),3);
+            level.setBlock(pos.above(),Blocks.AIR.defaultBlockState(),3);
+        }
+        // Reproduce an unlit first sample deterministically, even on a fast server.
+        h.runAfterDelay(8,()->level.setBlock(upper.above(),Blocks.GLOWSTONE.defaultBlockState(),3));
+        h.runAfterDelay(12,()->level.setBlock(lower.above(),Blocks.GLOWSTONE.defaultBlockState(),3));
+        afterSeasonLamps(h,upper,lower,()->{
+            for(BlockPos pos:java.util.List.of(upper,lower)) {
+                check(h,level.getBlockState(pos.above()).is(Blocks.GLOWSTONE),"season check ran before lamp placement");
+                check(h,level.getBrightness(net.minecraft.world.level.LightLayer.BLOCK,pos)==14,"season check ran before light propagation");
+            }
+            h.succeed();
+        });
+    }
     @GameTest(templateNamespace=MOD,template="empty",timeoutTicks=80,batch="spicy_seasons")
     public static void nativeSeasonsWinterGreenhouseAndUnderground(GameTestHelper h) {
         if(!net.minecraftforge.fml.ModList.get().isLoaded("sereneseasons")) { h.succeed(); return; }
@@ -387,8 +411,7 @@ public final class CultivationGameTests {
             level.setBlock(underground.south().above(),Blocks.GLOWSTONE.defaultBlockState(),3);
             // Wait only for native light propagation, never for a fertility or growth result.
             // Both plots share awaitLamp's absolute tick-60 cutoff and the original 80-tick test.
-            level.getChunkSource().getLightEngine().checkBlock(underground.above());
-            afterLamp(h,p,PlantKind.CHILLI,()->awaitLamp(h,underground,14,()->{
+            afterSeasonLamps(h,p,underground,()->{
                 String aboveObserved=physicalReceipt(level,p,PlantKind.CHILLI,"seasonAboveground");
                 String belowObserved=physicalReceipt(level,underground,PlantKind.CHILLI,"seasonUnderground");
                 check(h,plant.physicalEligible(level,p),"winter fixture physical eligibility failed; "+aboveObserved);
@@ -414,7 +437,7 @@ public final class CultivationGameTests {
                     commands.performPrefixedCommand(source,"season set "+old.name().toLowerCase(java.util.Locale.ROOT));
                 }
                 h.succeed();
-            }));
+            });
         }
     }
     @GameTest(templateNamespace=MOD,template="empty",timeoutTicks=80)
