@@ -382,11 +382,13 @@ public final class CultivationGameTests {
             setupAt(h,PlantKind.CHILLI,underground);
             level.setBlock(underground.above(3),Blocks.STONE.defaultBlockState(),3);
             level.setBlock(p.above(3),Blocks.STONE.defaultBlockState(),3);
-            // A roofed winter/underground plot still needs physical grow-light. Keep the
-            // lamp beside, not above, the plant so the later glass-roof check remains native.
+            // Supplement the overhead grow-lights from setupAt without changing the roof.
             level.setBlock(p.south().above(),Blocks.GLOWSTONE.defaultBlockState(),3);
             level.setBlock(underground.south().above(),Blocks.GLOWSTONE.defaultBlockState(),3);
-            h.runAfterDelay(5,()->{
+            // Wait only for native light propagation, never for a fertility or growth result.
+            // Both plots share awaitLamp's absolute tick-60 cutoff and the original 80-tick test.
+            level.getChunkSource().getLightEngine().checkBlock(underground.above());
+            afterLamp(h,p,PlantKind.CHILLI,()->awaitLamp(h,underground,14,()->{
                 String aboveObserved=physicalReceipt(level,p,PlantKind.CHILLI,"seasonAboveground");
                 String belowObserved=physicalReceipt(level,underground,PlantKind.CHILLI,"seasonUnderground");
                 check(h,plant.physicalEligible(level,p),"winter fixture physical eligibility failed; "+aboveObserved);
@@ -412,7 +414,7 @@ public final class CultivationGameTests {
                     commands.performPrefixedCommand(source,"season set "+old.name().toLowerCase(java.util.Locale.ROOT));
                 }
                 h.succeed();
-            });
+            }));
         }
     }
     @GameTest(templateNamespace=MOD,template="empty",timeoutTicks=80)
