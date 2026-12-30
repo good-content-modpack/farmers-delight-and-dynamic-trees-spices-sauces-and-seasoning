@@ -168,7 +168,9 @@ public final class CultivationGameTests {
             h.runAfterDelay(1, () -> awaitLamp(h, p, expected, test));
             return;
         }
-        check(h, observed == expected, "Fixture lamp at " + p + " expected " + expected + " but saw " + observed);
+        check(h, observed == expected, "Fixture lamp at " + p + " expected " + expected + " but saw " + observed
+            + " tick=" + h.getTick() + " overhead=" + level.getBlockState(p.above())
+            + " overheadLight=" + level.getBrightness(net.minecraft.world.level.LightLayer.BLOCK, p.above()));
         test.run();
     }
     private static void growthAndHarvest(GameTestHelper h,PlantKind kind) {
@@ -366,6 +368,18 @@ public final class CultivationGameTests {
         h.getLevel().getChunkSource().getLightEngine().checkBlock(lower.above());
         afterLamp(h,upper,PlantKind.CHILLI,()->awaitLamp(h,lower,14,test));
     }
+    private static void placeLateLamp(GameTestHelper h,BlockPos plot) {
+        var level=h.getLevel();
+        BlockPos lamp=plot.above();
+        check(h,level.getBlockState(lamp).isAir(),"delayed lamp was already present at "+lamp);
+        check(h,level.setBlock(lamp,Blocks.GLOWSTONE.defaultBlockState(),3),"failed to place delayed lamp at "+lamp);
+        // The initial checks ran against air. Queue both sides of the actual light change,
+        // rather than relying on the other lamp's update reaching this plot.
+        var engine=level.getChunkSource().getLightEngine();
+        engine.checkBlock(lamp);
+        engine.checkBlock(plot);
+        engine.tryScheduleUpdate();
+    }
     @GameTest(templateNamespace=MOD,template="empty",timeoutTicks=80,batch="spicy_delayed_light")
     public static void seasonPlotsWaitForBothLateLamps(GameTestHelper h) {
         var level=h.getLevel();
@@ -376,8 +390,8 @@ public final class CultivationGameTests {
             level.setBlock(pos.above(),Blocks.AIR.defaultBlockState(),3);
         }
         // Reproduce an unlit first sample deterministically, even on a fast server.
-        h.runAfterDelay(8,()->level.setBlock(upper.above(),Blocks.GLOWSTONE.defaultBlockState(),3));
-        h.runAfterDelay(12,()->level.setBlock(lower.above(),Blocks.GLOWSTONE.defaultBlockState(),3));
+        h.runAfterDelay(8,()->placeLateLamp(h,upper));
+        h.runAfterDelay(12,()->placeLateLamp(h,lower));
         afterSeasonLamps(h,upper,lower,()->{
             for(BlockPos pos:java.util.List.of(upper,lower)) {
                 check(h,level.getBlockState(pos.above()).is(Blocks.GLOWSTONE),"season check ran before lamp placement");
