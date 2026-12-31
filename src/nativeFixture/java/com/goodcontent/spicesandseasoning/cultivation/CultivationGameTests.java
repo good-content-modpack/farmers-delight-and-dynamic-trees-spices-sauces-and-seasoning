@@ -365,8 +365,33 @@ public final class CultivationGameTests {
         check(h,level.getBlockState(p).getValue(SpicePlantBlock.AGE)==before,"Native invalid climate allowed direct automation growth; "+observed);
     }
     private static void afterSeasonLamps(GameTestHelper h,BlockPos upper,BlockPos lower,Runnable test) {
-        h.getLevel().getChunkSource().getLightEngine().checkBlock(lower.above());
-        afterLamp(h,upper,PlantKind.CHILLI,()->awaitLamp(h,lower,14,test));
+        var engine=h.getLevel().getChunkSource().getLightEngine();
+        for(BlockPos plot:java.util.List.of(upper,lower)) {
+            engine.checkBlock(plot);
+            engine.checkBlock(plot.above());
+            engine.checkBlock(plot.south().above());
+        }
+        engine.tryScheduleUpdate();
+        h.runAfterDelay(5,()->awaitSeasonLamps(h,upper,lower,test));
+    }
+    private static void awaitSeasonLamps(GameTestHelper h,BlockPos upper,BlockPos lower,Runnable test) {
+        var level=h.getLevel();
+        var block=net.minecraft.world.level.LightLayer.BLOCK;
+        int above=level.getBrightness(block,upper), below=level.getBrightness(block,lower);
+        if(above==14 && below==14) {
+            check(h,level.getBlockState(upper.above()).is(Blocks.GLOWSTONE) &&
+                level.getBlockState(lower.above()).is(Blocks.GLOWSTONE),"Both season lamps must be present");
+            test.run();
+            return;
+        }
+        check(h,h.getTick()<60,"Season lamps expected 14 together at tick="+h.getTick()+
+            " upper="+upper+" light="+above+" overhead="+level.getBrightness(block,upper.above())+
+            " lower="+lower+" light="+below+" overhead="+level.getBrightness(block,lower.above()));
+        level.getChunkSource().getLightEngine().tryScheduleUpdate();
+        // GameTestServer runs unpaced. Give the threaded engine a short slice between
+        // samples without advancing either the tick cutoff or the season assertions.
+        java.util.concurrent.locks.LockSupport.parkNanos(5_000_000L);
+        h.runAfterDelay(1,()->awaitSeasonLamps(h,upper,lower,test));
     }
     private static void placeLateLamp(GameTestHelper h,BlockPos plot) {
         var level=h.getLevel();
@@ -424,7 +449,7 @@ public final class CultivationGameTests {
             level.setBlock(p.south().above(),Blocks.GLOWSTONE.defaultBlockState(),3);
             level.setBlock(underground.south().above(),Blocks.GLOWSTONE.defaultBlockState(),3);
             // Wait only for native light propagation, never for a fertility or growth result.
-            // Both plots share awaitLamp's absolute tick-60 cutoff and the original 80-tick test.
+            // Both plots must be ready on the same tick by tick 60, inside the original 80-tick test.
             afterSeasonLamps(h,p,underground,()->{
                 String aboveObserved=physicalReceipt(level,p,PlantKind.CHILLI,"seasonAboveground");
                 String belowObserved=physicalReceipt(level,underground,PlantKind.CHILLI,"seasonUnderground");
