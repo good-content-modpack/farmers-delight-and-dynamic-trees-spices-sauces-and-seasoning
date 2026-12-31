@@ -214,8 +214,10 @@ final class TreeEcologyNativeSupport {
                 level.getChunkSource().getLightEngine().checkBlock(root);
                 level.getChunkSource().getLightEngine().checkBlock(trunk);
             }
-            // GameTestServer can advance many ticks between threaded light batches.
+            // The unpaced server can spend all 400 ticks in under a second while
+            // the opaque root still reads sky 15. Yield only during native relighting.
             level.getChunkSource().getLightEngine().tryScheduleUpdate();
+            java.util.concurrent.locks.LockSupport.parkNanos(5_000_000L);
             h.runAfterDelay(1, () -> awaitRootLight(h, actor, s, id, continuation, transitionTick));
             return;
         }
