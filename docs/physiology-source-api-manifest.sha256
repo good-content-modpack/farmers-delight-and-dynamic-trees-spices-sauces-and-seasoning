@@ -1,4 +1,4 @@
-# Diet e15c28b: source and Java 17 compile-only API bytes. Not runtime qualification.
+# Diet 86f7832: source and Java 17 compile-only API bytes. Not runtime qualification.
 bbf312486ee90b19fbcde00845c5ae9396864c587c057f1736537853851e1839  src/main/java/com/goodcontent/nutritionandmetabolism/api/SpiceEffects.java
 99ce8a6b2a708fb579b6a6d15810e22707798aee28a2e58d439e8c48ba726cd9  src/main/java/com/goodcontent/nutritionandmetabolism/api/CulinaryNutritionApi.java
 a122c2791f701bf3b3b88f52e3ee0a7aa72edff25eec729704dcce654ed7f0dd  src/main/java/com/goodcontent/nutritionandmetabolism/api/BeverageProfiles.java
@@ -21,7 +21,7 @@ ca32f5e35cb3226faff3aa13a7cc268b7550a9342a152cfda63006ee6bd9177b  build/classes/
 d5c64da1e3042210aaee5be5a58591e72fa48c821c4f3fe6d93dde46c7a05185  build/classes/java/main/com/goodcontent/nutritionandmetabolism/api/BeverageProfiles.class
 27e297705ce571f255e63a34c30390dc52062da561cc2192c73a555d2c3deb31  build/classes/java/main/com/goodcontent/nutritionandmetabolism/runtime/GameplayHooks.class
 b6220f89019ad26d60813c4332aba533b98ba2cc2a2fa3edc9b4f112e3b2c748  src/nativeFixture/java/com/goodcontent/nutritionandmetabolism/fixture/FiveGroupDietGameTests.java
-da0587165fcb4628bd8b9dddb0d433c6cf76f200657efbb1ff0739bad29bf15d  build.gradle
+9208713340164482574208279149492b39d5c535a12dbf3f75761917654a9578  build.gradle
 3959e3cb54b745871ac1dc9f5bcba0d43d0cd1c415b1f8031383542a9f9d8afb  src/test/java/com/goodcontent/nutritionandmetabolism/api/SpiceEffectsTest.java
 cd8189d731d7b063fab46c8412dbe31d7be9f9c3ea71b29e0129bf1a6124253c  src/main/java/com/goodcontent/nutritionandmetabolism/nutrition/NutritionSnapshot.java
 78f452095a4d5394e43259319f996214721fec4d0c8a636d328874feed9fe2cb  src/main/java/com/goodcontent/nutritionandmetabolism/metabolism/MetabolicState.java
